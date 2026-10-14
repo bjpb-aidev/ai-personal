@@ -1,0 +1,105 @@
+// Demo data (synthetic, adapted from the UI mockup's sample data) written to a separate database, dated around today.
+// Usage: npm run seed:demo   then   npm run dev:demo
+import { existsSync, rmSync } from 'node:fs';
+import { Db } from './db.ts';
+import { plannerUser, today } from './context.ts';
+import * as dir from './services/direction.ts';
+import * as plan from './services/planning.ts';
+import * as cal from './services/calendar.ts';
+import { addDays, monthOf, weekStartOf } from '../shared/dates.ts';
+
+const file = process.argv[2] || 'data/demo.db';
+if (file === (process.env.DB_FILE || 'data/my-compass.db')) throw new Error('Refusing to seed the main planner database.');
+for (const f of [file, `${file}-wal`, `${file}-shm`]) if (existsSync(f)) rmSync(f);
+const db = new Db(file);
+const user = plannerUser(db);
+const t = today(db), ws = weekStartOf(t, user.weekStartDay), m = monthOf(t), y = addDays(t, -1);
+
+for (const v of [
+  { name: 'Integrity', meaning: 'Do what I said I would do', behaviour: 'Commitments in the planner are kept or renegotiated early' },
+  { name: 'Stewardship', meaning: 'Leave people and work better than I found them', behaviour: 'Delegate outcomes, not tasks' },
+  { name: 'Curiosity', meaning: 'Learn before I judge', behaviour: 'Ask two questions before proposing an answer' },
+  { name: 'Presence', meaning: 'Be fully where I am', behaviour: 'Phone away at dinner and in 1:1s' }
+]) dir.saveValue(db, v);
+dir.saveMission(db, { text: 'Deliver useful digital products and stay healthy.' });
+dir.saveMission(db, {
+  text: 'Deliver useful digital products through clear thinking, responsible decisions and collaborative execution, while protecting my health, the people closest to me and my own learning.',
+  contribution: 'Products and teams that work without me in the room', character: 'Calm, honest, curious', relationships: 'Listen first; keep promises',
+  boundaries: 'No work after 20:00 on weekdays; Sundays offline'
+});
+dir.saveVoice(db, { purpose: 'Help capable people do their best work on things that matter', capabilities: 'Turning ambiguity into clear decisions; structured delivery', contribution: 'Build teams that keep learning after I leave' });
+
+const r1 = dir.saveRole(db, { name: 'Product & delivery lead', responsibilities: 'Deliver My Compass and programme outcomes', desiredContribution: 'Clear decisions and predictable delivery', newPeople: ['Priya Nair'] });
+const r2 = dir.saveRole(db, { name: 'Team leader', responsibilities: 'Grow the delivery team', desiredContribution: 'People who own their work', newPeople: ['Alex Tan', 'Daniel Lim'] });
+const r3 = dir.saveRole(db, { name: 'Learner', responsibilities: 'Keep skills current', desiredContribution: 'Bring one new practice to the team each quarter' });
+const r4 = dir.saveRole(db, { name: 'Partner & family', responsibilities: 'Be present at home', desiredContribution: 'Undistracted time together', newPeople: ['Mei Lin'] });
+const r5 = dir.saveRole(db, { name: 'Health & wellbeing', responsibilities: 'Keep energy for the long run', desiredContribution: 'Fit enough to ride and think clearly' });
+const r6 = dir.saveRole(db, { name: 'Charity ride organiser', responsibilities: 'Organised last year’s charity ride' });
+
+const g1 = dir.saveGoal(db, { roleId: r1, outcome: 'Launch My Compass to pilot use', measure: 'All six specifications approved and pilot used daily for 4 weeks', targetDate: addDays(t, 65), milestone: 'UI specification approved', reviewDate: addDays(t, 6) });
+const g2 = dir.saveGoal(db, { roleId: r2, outcome: 'Team estimates within 20% of actuals', measure: 'Three consecutive sprints within 20%', targetDate: addDays(t, 107), milestone: 'Alex leads one estimation session', reviewDate: addDays(t, 13) });
+dir.saveGoal(db, { roleId: r3, outcome: 'Build and evaluate one agent-workflow prototype', measure: 'Prototype demoed with benefits and limits recorded', targetDate: addDays(t, 47), reviewDate: addDays(t, 10) });
+const g4 = dir.saveGoal(db, { roleId: r5, outcome: 'Ride 120 km a week', measure: 'Four weeks in a row at 120 km', targetDate: addDays(t, 78), milestone: 'Two rides a week, every week', reviewDate: addDays(t, 4) });
+const g5 = dir.saveGoal(db, { roleId: r4, outcome: 'One undistracted evening together every week', measure: 'Kept 10 weeks in a row', targetDate: addDays(t, 78), reviewDate: addDays(t, 18) });
+const g6 = dir.saveGoal(db, { roleId: r3, outcome: 'Publish a photography portfolio', measure: '20 images online', targetDate: addDays(t, 168) });
+dir.saveGoal(db, { roleId: r3, outcome: 'Publish a photography portfolio', measure: '20 images online', targetDate: addDays(t, 168), status: 'Paused' }, g6);
+const g7 = dir.saveGoal(db, { roleId: r6, outcome: 'Raise funds through the charity ride', measure: 'Target raised', targetDate: addDays(t, -320) });
+dir.saveGoal(db, { roleId: r6, outcome: 'Raise funds through the charity ride', measure: 'Target raised', targetDate: addDays(t, -320), status: 'Closed' }, g7);
+dir.deactivateRole(db, r6);
+
+plan.saveWeekFocus(db, ws, { focus: 'Get the My Compass specifications approved while protecting two rides and one evening with Mei', constraints: 'Steering committee on Thursday; half-day leave Friday afternoon' });
+const b1 = plan.saveBigRock(db, { weekStart: ws, roleId: r1, goalId: g1, title: 'Approve Steps 1–3 specifications', result: 'Owner sign-off recorded on scope, workflow and data specifications' });
+const b2 = plan.saveBigRock(db, { weekStart: ws, roleId: r1, goalId: g1, title: 'Review the UI mockup with the build team', result: 'Agreed feedback list with owners' });
+const b3 = plan.saveBigRock(db, { weekStart: ws, roleId: r2, goalId: g2, title: 'Coach Alex on estimation in our 1:1', result: 'Alex owns next sprint’s estimates' });
+const b4 = plan.saveBigRock(db, { weekStart: ws, roleId: r5, goalId: g4, title: 'Two rides of 40 km or more', result: 'Two rides logged by Sunday' });
+plan.saveBigRock(db, { weekStart: ws, roleId: r4, goalId: g5, title: 'Dinner with Mei, phones away', result: 'An undistracted evening together', unscheduledReason: 'Waiting to confirm Saturday with Mei' });
+plan.updateBigRock(db, b1, { status: 'Completed' });
+plan.updateBigRock(db, b2, { status: 'In progress' });
+plan.updateBigRock(db, b4, { status: 'In progress' });
+
+for (const [item, type, date, role] of [
+  ['Steering committee', 'Fixed commitment', addDays(ws, 3), ''], ['UI specification approved', 'Milestone', addDays(t, 9), r1],
+  ['Estimation practice handed to Alex', 'Monthly outcome', '', r2], ['Ride 120 km in at least two weeks', 'Monthly outcome', '', r5],
+  ['Four undistracted evenings with Mei', 'Monthly outcome', '', r4]
+]) plan.saveMonthlyItem(db, { month: m, type, description: item, date, roleId: role });
+plan.createAction(db, { description: 'Book the bike service before next month’s rides', planFor: 'month', month: m });
+plan.createAction(db, { description: 'Draft the pilot user guide outline', planFor: 'month', month: m });
+plan.capture(db, { description: 'Ask Priya about the pilot budget' });
+
+// Yesterday, with a review whose lesson shows on Today (F28 -> F10).
+plan.saveOutcome(db, y, { outcome: 'Get final sign-off on the Step 1–3 specifications', bigRockId: b1 });
+const risk = plan.createAction(db, { description: 'Update the delivery risk register', planFor: 'day', date: y, priority: 'B', sequence: 1 });
+plan.setStatus(db, risk, { status: 'Rescheduled', date: y });
+plan.setStatus(db, risk, { status: 'Rescheduled', date: t });
+const yPlan = db.get<{ id: string }>('SELECT id FROM daily_plan WHERE plan_date = ?', y)!;
+db.insert('daily_review', { daily_plan_id: yPlan.id, outcome_comparison: 'Sign-off reached on all three specifications. The risk register slipped again.', lesson: 'Book admin tasks into a calendar slot instead of leaving them on the list.' });
+
+plan.saveOutcome(db, t, { outcome: 'Leave the mockup review with an agreed feedback list', bigRockId: b2 });
+const t1 = plan.createAction(db, { description: 'Prepare review agenda and success criteria', planFor: 'day', priority: 'A', sequence: 1, bigRockId: b2, quadrant: 'II' });
+const t2 = plan.createAction(db, { description: 'Run the UI mockup review with the build team', planFor: 'day', priority: 'A', sequence: 2, bigRockId: b2, quadrant: 'I' });
+const t3 = plan.createAction(db, { description: 'Record decisions and owners from the review', planFor: 'day', priority: 'A', sequence: 3, bigRockId: b2 });
+plan.createAction(db, { description: 'Reply to the vendor about calendar API limits', planFor: 'day', priority: 'B', sequence: 2, quadrant: 'III' });
+const t6 = plan.createAction(db, { description: 'Collect timesheets for September', planFor: 'day', priority: 'B', sequence: 3, quadrant: 'III' });
+plan.createAction(db, { description: 'Clear the newsletter backlog', planFor: 'day', priority: 'C', sequence: 1, quadrant: 'IV' });
+plan.setStatus(db, t1, { status: 'Completed' });
+plan.setStatus(db, t2, { status: 'In progress' });
+plan.setStatus(db, t6, { status: 'Delegated', newOwnerName: 'Daniel Lim' });
+plan.saveNote(db, { text: 'Build team asked for a Figma export of the mockup', reason: 'Developers prefer measured specs', owner: 'Alex Tan', followUp: addDays(t, 2), link: `bigrock:${b2}`, date: t });
+plan.saveNote(db, { text: 'Decided: AI suggestions stay advisory in every screen', reason: 'Confirmed scope decision D-006', link: `action:${t2}`, date: t });
+
+const e = (title: string, category: string, date: string, start: string, end: string, extra: Record<string, string> = {}) => cal.createEntry(db, { title, category, date, start, end, ...extra });
+e('Big Rock: Final approval of specs', 'Big Rock', ws, '09:00', '10:00', { bigRockId: b1 });
+e('Morning planning', 'Focused work', t, '07:30', '08:00');
+e('Big Rock: UI mockup review', 'Big Rock', t, '09:00', '10:30', { bigRockId: b2 });
+e('Lunch with Priya — listen first', 'Relationship activity', t, '12:30', '13:30');
+e('Prepare review agenda', 'Focused work', t, '08:00', '08:45', { actionId: t1 });
+e('Record decisions', 'Focused work', t, '12:00', '12:45', { actionId: t3 }); // overlaps lunch, to show the amber edge
+e('Daily review', 'Personal commitment', t, '17:30', '18:00');
+e('Read: Seneca, Letters 1–3', 'Renewal activity', t, '19:30', '20:30');
+e('Big Rock: 1:1 coaching with Alex', 'Big Rock', addDays(t, 1), '11:00', '12:00', { bigRockId: b3 });
+e('Ride: East Coast loop', 'Big Rock', addDays(ws, 3), '06:30', '08:30', { bigRockId: b4 });
+e('Ride: Mandai loop', 'Big Rock', addDays(ws, 5), '07:00', '09:30', { bigRockId: b4 });
+e('Quiet walk and values review', 'Renewal activity', addDays(ws, 6), '08:00', '09:00');
+
+db.close();
+console.log(`[my-compass] demo data written to ${file} (today = ${t}, week of ${ws}). Run: npm run dev:demo`);

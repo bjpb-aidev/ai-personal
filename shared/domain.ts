@@ -1,0 +1,77 @@
+// Enumerations from the Data Entity Specification v0.6. Status values must only use these (DoD 5.4).
+
+export const GOAL_STATUS = ['Active', 'Paused', 'Closed'] as const;
+export type GoalStatus = (typeof GOAL_STATUS)[number];
+
+export const MONTHLY_ITEM_TYPE = ['Fixed commitment', 'Milestone', 'Monthly outcome'] as const;
+export type MonthlyItemType = (typeof MONTHLY_ITEM_TYPE)[number];
+
+export const PLAN_STATUS = ['Draft', 'Confirmed'] as const;
+export type PlanStatus = (typeof PLAN_STATUS)[number];
+
+export const BIG_ROCK_STATUS = ['Planned', 'In progress', 'Completed', 'Deferred', 'Dropped'] as const; // D-019
+export type BigRockStatus = (typeof BIG_ROCK_STATUS)[number];
+
+export const PRIORITY_CLASS = ['A', 'B', 'C'] as const;
+export type PriorityClass = (typeof PRIORITY_CLASS)[number];
+
+export const QUADRANT = ['I', 'II', 'III', 'IV'] as const;
+export type Quadrant = (typeof QUADRANT)[number];
+
+export const ACTION_STATUS = ['Not started', 'In progress', 'Completed', 'Rescheduled', 'Delegated', 'Removed'] as const; // D-019
+export type ActionStatus = (typeof ACTION_STATUS)[number];
+
+export const ENTRY_CATEGORY = ['Big Rock', 'Focused work', 'Relationship activity', 'Renewal activity', 'Personal commitment'] as const;
+export type EntryCategory = (typeof ENTRY_CATEGORY)[number];
+
+export const MENTOR_TYPE = ['Direction reflection', 'Commitment alignment'] as const;
+export type MentorType = (typeof MENTOR_TYPE)[number];
+
+export const TURN_KIND = ['Message', 'Reply', 'Clarifying question', 'Suggestion'] as const;
+export type TurnKind = (typeof TURN_KIND)[number];
+
+/** Actor recorded on audit records (US-002-AC01, AC07). */
+export type AuditActor = 'User' | 'Planner' | 'AI mentor';
+
+// ---------- Record shapes returned by the API ----------
+
+export interface Value { id: string; name: string; meaning: string | null; behaviour: string | null; createdAt: string }
+export interface MissionStatement {
+  id: string; version: number; isCurrent: boolean; text: string;
+  contribution: string | null; character: string | null; relationships: string | null; boundaries: string | null; createdAt: string;
+}
+export interface ContributionStatement { id: string; version: number; isCurrent: boolean; purpose: string; capabilities: string | null; contribution: string | null; createdAt: string }
+export interface Person { id: string; name: string; relationshipNote: string | null }
+export interface Role {
+  id: string; name: string; responsibilities: string | null; desiredContribution: string | null; isActive: boolean;
+  people: Person[]; activeGoals: number;
+}
+export interface Goal {
+  id: string; roleId: string; roleName: string; outcome: string; measure: string | null; targetDate: string | null;
+  milestone: string | null; reviewDate: string | null; status: GoalStatus;
+}
+export interface GoalReview { id: string; goalId: string; reviewedOn: string; assessment: string; decision: string }
+export interface MonthlyItem { id: string; type: MonthlyItemType; description: string; date: string | null; roleId: string | null; roleName: string | null }
+export interface WeeklyPlan { id: string | null; weekStart: string; focus: string | null; constraints: string | null; status: PlanStatus; createdAt: string | null }
+export interface BigRock {
+  id: string; weeklyPlanId: string; weekStart: string; roleId: string; roleName: string; goalId: string | null; goalOutcome: string | null;
+  responsibility: string | null; title: string; result: string; quadrant: Quadrant | null; unscheduledReason: string | null;
+  status: BigRockStatus; scheduled: boolean;
+}
+export interface DailyPlan { id: string | null; date: string; outcome: string | null; bigRockId: string | null }
+export interface Session { id: string; date: string; start: string; end: string }
+export interface Action {
+  id: string; description: string; dailyPlanDate: string | null; month: string | null;
+  priority: PriorityClass | null; sequence: number | null; quadrant: Quadrant | null; planningResponse: string | null;
+  status: ActionStatus; rescheduledDate: string | null; delegatedOwnerId: string | null; delegatedOwnerName: string | null;
+  bigRockId: string | null; bigRockTitle: string | null; rescheduleCount: number; captured: boolean; sessions: Session[];
+}
+export interface DailyNote { id: string; text: string; reason: string | null; owner: string | null; followUp: string | null; actionId: string | null; bigRockId: string | null; linkLabel: string; createdAt: string }
+export interface CalendarEntry {
+  id: string; title: string; date: string; start: string; end: string; category: EntryCategory;
+  bigRockId: string | null; actionId: string | null; overlaps: boolean;
+}
+/** `by` is the user's display name for actor User, otherwise "Planner" or "AI mentor". */
+export interface AuditRecord { id: string; at: string; type: string; what: string; feature: string; actor: AuditActor; by: string }
+export interface MentorTurn { n: number; speaker: 'User' | 'AI mentor'; kind: TurnKind; text: string; principle: string | null; at: string }
+export interface MentorConversation { id: string; type: MentorType; context: string; at: string; decision: string | null; turns: MentorTurn[] }

@@ -1,0 +1,169 @@
+// SCR-001 Today — two-page spread in the daily-loop order (D-042): main outcome, next action, schedule, then the task list.
+import { useState } from 'react';
+import { Ic } from '../ui/icons.tsx';
+import type { IconName } from '../ui/icons.tsx';
+import { EmptyState, ErrorState, Pill, Skeleton } from '../ui/components.tsx';
+import { Modal, useToast } from '../ui/feedback.tsx';
+import { api } from '../lib/api.ts';
+import { useCalendar, useDay, useMe, useRefresh } from '../lib/queries.ts';
+import { href } from '../lib/router.tsx';
+import { askMentor } from '../mentor/Companion.tsx';
+import { StatusDialog, useSetStatus } from './taskDialogs.tsx';
+import type { StatusDialogKind } from './taskDialogs.tsx';
+import type { Action, CalendarEntry } from '../../shared/domain.ts';
+import { DAYS, FULLDAY, MON, dayOfYear, daysInYear, isoWeek, monthLabel, shortDate, toMin } from '../../shared/dates.ts';
+
+const SYM: Record<string, [IconName, string]> = {
+  Completed: ['check', 'Completed'], 'In progress': ['clock', 'In progress'], Rescheduled: ['chev', 'Rescheduled'],
+  Delegated: ['share', 'Delegated'], Removed: ['x', 'Removed'], 'Not started': ['circle', 'Not started']
+};
+const isOpen = (t: Action) => t.status === 'Not started' || t.status === 'In progress';
+const QUADS: [string, string, string][] = [['I', 'Urgent & important', 'Do'], ['II', 'Not urgent & important', 'Schedule and protect'], ['III', 'Urgent & not important', 'Question, redirect or delegate'], ['IV', 'Neither', 'Reduce or remove']];
+
+export function TodayPage() {
+  const me = useMe();
+  const date = me.data?.today;
+  const day = useDay(date);
+  const cal = useCalendar(date, date);
+  const setStatus = useSetStatus();
+  const refresh = useRefresh();
+  const { toast } = useToast();
+  const [dialog, setDialog] = useState<{ task: Action; kind: StatusDialogKind } | null>(null);
+  const [menu, setMenu] = useState<Action | null>(null);
+  const [fold, setFold] = useState({ notes: false, matrix: false });
+
+  if (me.isLoading || day.isLoading) return <Skeleton />;
+  if (me.isError || day.isError || !day.data || !date) return <ErrorState what="today’s plan" retry={() => { me.refetch(); day.refetch(); }} />;
+  const d = day.data;
+  const x = new Date(date + 'T00:00:00');
+  const tasks = d.tasks;
+  const next = tasks.find(isOpen);
+  const linked = d.bigRocks.find(b => b.id === d.plan.bigRockId);
+  const left = daysInYear(date) - dayOfYear(date);
+
+  async function toggle(t: Action) {
+    try {
+      if (t.status === 'Completed' || t.status === 'Removed') await setStatus(t, { status: 'Not started' }, { undo: false });
+      else await setStatus(t, { status: 'Completed' }); // one tap completes, Undo offered (D-042)
+    } catch { toast('Couldn’t update the task.', 'error'); }
+  }
+  async function pull(t: Action) {
+    try { await api.post(`/days/${date}/pull/${t.id}`); await refresh(); toast('Added to today’s list.'); }
+    catch { toast('Set today’s main outcome first.', 'error'); }
+  }
+
+  const symLabel = (t: Action) => t.status === 'Completed' || t.status === 'Removed' ? `Status: ${t.status}. Reopen ${t.description}.` : `Status: ${t.status}. Mark ${t.description} as completed.`;
+  const taskMeta = (t: Action) => [
+    t.status === 'Rescheduled' && t.rescheduledDate ? `Rescheduled to ${shortDate(t.rescheduledDate)} · ${t.rescheduleCount} time${t.rescheduleCount === 1 ? '' : 's'}` : '',
+    t.status === 'Delegated' ? `Delegated to ${t.delegatedOwnerName}` : t.status === 'In progress' ? 'In progress' : '',
+    t.sessions.length ? `Scheduled ${t.sessions.map(s => `${DAYS[new Date(s.date + 'T00:00:00').getDay()]} ${s.start}–${s.end}`).join(', ')}` : '',
+    t.bigRockTitle ? `Big Rock: ${t.bigRockTitle}` : ''
+  ].filter(Boolean).join(' · ');
+
+  return <div className="spread">
+    <section className="leaf" aria-label="Left page: outcome, next action and schedule">
+      <div className="datebox"><span className="dnum" aria-hidden="true">{x.getDate()}<small>{MON[x.getMonth()]}</small></span>
+        <div style={{ flex: '1 1 200px', minWidth: 0 }}><h1>{FULLDAY[x.getDay()]}<span className="sr">, {x.getDate()} {monthLabel(date)}</span></h1>
+          <p className="muted">{monthLabel(date)} · Week {isoWeek(date)} · Day {dayOfYear(date)} · {left} days left</p></div>
+        <div className="actions">{d.reviewed && <Pill kind="success">Reviewed</Pill>}
+          <a className="btn btn-outline sm" href="#review-day">Daily review</a>
+          <a className="btn btn-primary sm" href={d.plan.id ? '#new-task' : '#edit-outcome'}><Ic name="plus" size="sm" /> Add task</a></div>
+      </div>
+
+      <div className="leaf-h"><span>Today’s main outcome</span>{d.plan.id && <span className="actions"><a className="btn btn-ghost sm" href="#edit-outcome"><Ic name="edit" size="sm" /> Edit</a></span>}</div>
+      {d.plan.outcome ? <>
+        <p className="outcome">{d.plan.outcome}</p>
+        <p className="meta">{linked ? `Big Rock: ${linked.title} · ${linked.roleName}` : 'Not linked to a Big Rock today'}</p>
+      </> : <EmptyState icon="target" emptyTitle="No outcome set for today" emptyLine="What one result would make today a success?" add={['Set outcome', '#edit-outcome']} />}
+      {d.yesterdayLesson && <p className="lesson"><strong>Yesterday’s lesson:</strong> {d.yesterdayLesson}</p>}
+
+      {next ? <div className="next-act" role="group" aria-labelledby="next-h">
+        <span className="grow"><span className="eyebrow" id="next-h">Next action</span><strong>{next.priority}{next.sequence} · {next.description}</strong>
+          {next.bigRockTitle && <span className="meta">Big Rock: {next.bigRockTitle}</span>}</span>
+        <span className="actions">
+          <button className="btn btn-primary sm" onClick={() => toggle(next)} aria-label={`Mark ${next.description} as completed`}><Ic name="check" size="sm" /> Done</button>
+          {!next.sessions.length && <a className="btn btn-outline sm" href={href('new-entry', { task: next.id, date })}><Ic name="calendar" size="sm" /> Schedule</a>}
+        </span></div>
+        : d.plan.id && <div className="next-act"><span className="grow"><span className="eyebrow">Next action</span><strong>Nothing open on today’s list</strong></span>
+          <a className="btn btn-outline sm" href="#new-task"><Ic name="plus" size="sm" /> Add task</a></div>}
+
+      <div className="leaf-h"><span>Appointment schedule</span><span className="actions">
+        <a className="btn btn-ghost sm" href="#calendar">Week view</a>
+        <a className="btn btn-ghost sm" href={href('new-entry', { date, s: '16:00', e: '17:00' })}><Ic name="plus" size="sm" /> Add</a></span></div>
+      <p className="fresh meta"><Ic name="info" size="sm" /><span>Google Calendar and Outlook aren’t connected yet. Their events will show here, read-only.</span></p>
+      {cal.isLoading ? <Skeleton /> : cal.isError ? <ErrorState what="your schedule" retry={() => cal.refetch()} />
+        : <Schedule entries={cal.data ?? []} />}
+    </section>
+
+    <section className="leaf" aria-label="Right page: tasks and notes">
+      {d.carried.length > 0 && <>
+        <div className="leaf-h"><span>Carried over to today</span></div>
+        <ul className="tl">{d.carried.map(t => <li key={t.id}>
+          <span className="sym" role="img" aria-label="Rescheduled"><Ic name="chev" size="sm" /></span>
+          <Pill>{t.priority ? `${t.priority}${t.sequence}` : '—'}</Pill>
+          <span className="txt"><span>{t.description}</span><span className="meta">Rescheduled {t.rescheduleCount} time{t.rescheduleCount === 1 ? '' : 's'}</span></span>
+          <button className="btn btn-outline sm" onClick={() => pull(t)} disabled={!d.plan.id}>Add to today</button></li>)}</ul>
+      </>}
+
+      <div className="leaf-h"><span>Prioritized daily task list</span>{d.plan.id && <span className="actions"><a className="btn btn-ghost sm" href="#new-task"><Ic name="plus" size="sm" /> Add</a></span>}</div>
+      {!d.plan.id ? <EmptyState icon="list" emptyTitle="No tasks for today" emptyLine="Set today’s main outcome first, then add tasks and rank them A–B–C, 1–2–3." add={['Set outcome', '#edit-outcome']} />
+        : !tasks.length ? <EmptyState icon="list" emptyTitle="No tasks for today" emptyLine="Add tasks and rank them A–B–C, 1–2–3." add={['Add task', '#new-task']} />
+        : <>
+          <ul className="tl">{tasks.map(t => { const sy = SYM[t.status]; const meta = taskMeta(t); return <li key={t.id}>
+            <button className={`sym ${t.status === 'Completed' ? 'done' : ''}`} onClick={() => toggle(t)} aria-label={symLabel(t)}><Ic name={sy[0]} size="sm" /></button>
+            <Pill kind={t.priority === 'A' ? 'info' : undefined}>{t.priority}{t.sequence}</Pill>
+            <span className={`txt ${t.status === 'Completed' || t.status === 'Removed' ? 'struck' : ''}`}>
+              <button className="task-ask" onClick={() => askMentor(t.description)} title="Ask the mentor about this task"><span>{t.description}</span></button>
+              {meta && <span className="meta">{meta}</span>}</span>
+            <button className="more-btn" onClick={() => setMenu(t)} aria-label={`More actions for ${t.description}`} aria-haspopup="dialog">⋯</button>
+          </li>; })}</ul>
+          <div className="legend-sm" aria-label="Status symbols">{Object.entries(SYM).map(([k, [icon]]) => <span key={k}><Ic name={icon} size="sm" />{k}</span>)}</div>
+          <p className="meta">Tap a status circle to complete a task (Undo is offered). ⋯ holds reschedule, delegate, remove, schedule and Big Rock link.</p>
+        </>}
+
+      <details className="fold" open={fold.notes} onToggle={e => setFold(f => ({ ...f, notes: (e.target as HTMLDetailsElement).open }))}>
+        <summary>Daily notes &amp; decisions ({d.notes.length})</summary>
+        <div className="actions" style={{ margin: '4px 0' }}><a className="btn btn-ghost sm" href="#new-note"><Ic name="plus" size="sm" /> Add note</a></div>
+        {d.notes.length ? <ul className="ruled-list">{d.notes.map(n => <li key={n.id}>{n.text}{' '}
+          <span className="meta">{n.owner ? `· ${n.owner} ` : ''}{n.followUp ? `· follow up ${shortDate(n.followUp)} ` : ''}· {n.linkLabel}</span></li>)}<li aria-hidden="true" /></ul>
+          : <p className="meta">No notes today. Capture decisions as they happen.</p>}
+      </details>
+      <details className="fold" open={fold.matrix} onToggle={e => setFold(f => ({ ...f, matrix: (e.target as HTMLDetailsElement).open }))}>
+        <summary>Time Matrix</summary>
+        <p className="meta">Quadrants are optional guidance alongside your A–B–C priorities. Set a task’s quadrant under More options when you edit it.</p>
+        <div className="matrix">{QUADS.map(([q, label, resp]) => <div key={q} className={`quad ${q === 'II' ? 'q2' : ''}`}>
+          <h5><span>Quadrant {q}</span><span className="muted">{resp}</span></h5><span className="meta">{label}</span>
+          {tasks.filter(t => t.quadrant === q).map(t => <span key={t.id} className="t">{t.description}</span>)}
+          {!tasks.some(t => t.quadrant === q) && <span className="meta">—</span>}</div>)}</div>
+      </details>
+    </section>
+
+    {menu && <Modal title="Task actions" onClose={() => setMenu(null)} footer={<button className="btn btn-ghost" onClick={() => setMenu(null)}>Close</button>}>
+      <p className="muted">{menu.description}</p>
+      <div className="menu-list">
+        <button className="btn btn-ghost" onClick={async () => { const t = menu; setMenu(null); try { await setStatus(t, { status: 'In progress' }, { undo: false }); } catch { toast('Couldn’t update the task.', 'error'); } }}><Ic name="clock" size="sm" /> Mark in progress</button>
+        <button className="btn btn-ghost" onClick={() => { setDialog({ task: menu, kind: 'Rescheduled' }); setMenu(null); }}><Ic name="chev" size="sm" /> Reschedule…</button>
+        <button className="btn btn-ghost" onClick={() => { setDialog({ task: menu, kind: 'Delegated' }); setMenu(null); }}><Ic name="share" size="sm" /> Delegate…</button>
+        <button className="btn btn-ghost" onClick={() => { setDialog({ task: menu, kind: 'Removed' }); setMenu(null); }}><Ic name="x" size="sm" /> Remove</button>
+        <a className="btn btn-ghost" href={href('new-entry', { task: menu.id, date })} onClick={() => setMenu(null)}><Ic name="calendar" size="sm" /> Schedule this task</a>
+        <a className="btn btn-ghost" href={href('new-task', { id: menu.id })} onClick={() => setMenu(null)}><Ic name="target" size="sm" /> Link to a Big Rock…</a>
+      </div>
+    </Modal>}
+    {dialog && <StatusDialog task={dialog.task} kind={dialog.kind} today={date} onClose={() => setDialog(null)} />}
+  </div>;
+}
+
+/** Ruled 06:00–21:00 schedule of today's native entries; overlaps marked with the amber edge. */
+function Schedule({ entries }: { entries: CalendarEntry[] }) {
+  if (!entries.length) return <EmptyState icon="calendar" emptyTitle="Nothing scheduled today" emptyLine="Give today’s Big Rock protected time." add={['Add calendar entry', '#new-entry']} />;
+  const hours = Array.from({ length: 16 }, (_, i) => 6 + i);
+  const outside = entries.filter(e => toMin(e.start) < 360 || toMin(e.start) >= 22 * 60);
+  return <div className="sched">
+    {outside.length > 0 && <p className="meta">Also today: {outside.map(e => `${e.title} ${e.start}`).join(', ')}</p>}
+    {hours.map(h => <div key={h} className="sched-row"><span className="hr">{String(h).padStart(2, '0')}:00</span><div className="slot">
+      {entries.filter(e => Math.floor(toMin(e.start) / 60) === h).map(e =>
+        <a key={e.id} className={`appt ${e.category === 'Big Rock' ? 'bigrock' : 'native'} ${e.overlaps ? 'conflict' : ''}`} href={href('edit-entry', { id: e.id })}>
+          <span>{e.title}</span><span className="tm">{e.start}–{e.end}{e.actionId ? ' · task session' : ''}{e.overlaps ? ' · overlaps' : ''}</span></a>)}
+    </div></div>)}
+  </div>;
+}

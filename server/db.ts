@@ -1,0 +1,163 @@
+import { DatabaseSync } from 'node:sqlite';
+import { mkdirSync } from 'node:fs';
+import { dirname } from 'node:path';
+import { randomUUID } from 'node:crypto';
+
+// Standard audit columns (CreatedAt, CreatedBy, UpdatedAt, UpdatedBy) are on every entity (Data Entity Spec conventions).
+const AUDIT_COLS = `created_at TEXT NOT NULL, created_by TEXT NOT NULL, updated_at TEXT NOT NULL, updated_by TEXT NOT NULL`;
+
+/** Schema migrations, applied in order and tracked with PRAGMA user_version. */
+const MIGRATIONS: string[] = [
+  `
+  CREATE TABLE planner_user (id TEXT PRIMARY KEY, display_name TEXT NOT NULL, time_zone TEXT NOT NULL, week_start_day INTEGER NOT NULL DEFAULT 1, ${AUDIT_COLS});
+
+  -- M1 Purpose and Direction
+  CREATE TABLE value (id TEXT PRIMARY KEY, name TEXT NOT NULL, meaning TEXT, behaviour TEXT, ${AUDIT_COLS});
+  CREATE TABLE mission_statement (id TEXT PRIMARY KEY, version INTEGER NOT NULL UNIQUE, is_current INTEGER NOT NULL,
+    statement TEXT NOT NULL, contribution TEXT, character TEXT, relationships TEXT, boundaries TEXT, ${AUDIT_COLS});
+  CREATE UNIQUE INDEX one_current_mission ON mission_statement(is_current) WHERE is_current = 1;
+  CREATE TABLE contribution_statement (id TEXT PRIMARY KEY, version INTEGER NOT NULL UNIQUE, is_current INTEGER NOT NULL,
+    purpose TEXT NOT NULL, capabilities TEXT, contribution TEXT, ${AUDIT_COLS});
+  CREATE UNIQUE INDEX one_current_voice ON contribution_statement(is_current) WHERE is_current = 1;
+  CREATE TABLE role (id TEXT PRIMARY KEY, name TEXT NOT NULL, responsibilities TEXT, desired_contribution TEXT,
+    is_active INTEGER NOT NULL DEFAULT 1, ${AUDIT_COLS});
+  CREATE TABLE person (id TEXT PRIMARY KEY, display_name TEXT NOT NULL, relationship_note TEXT, ${AUDIT_COLS});
+  CREATE TABLE role_important_person (id TEXT PRIMARY KEY, role_id TEXT NOT NULL REFERENCES role(id), person_id TEXT NOT NULL REFERENCES person(id),
+    ${AUDIT_COLS}, UNIQUE(role_id, person_id));
+  CREATE TABLE goal (id TEXT PRIMARY KEY, role_id TEXT NOT NULL REFERENCES role(id), desired_outcome TEXT NOT NULL, success_measure TEXT,
+    target_date TEXT, next_milestone TEXT, review_date TEXT,
+    status TEXT NOT NULL DEFAULT 'Active' CHECK (status IN ('Active','Paused','Closed')), ${AUDIT_COLS});
+  CREATE TABLE goal_review (id TEXT PRIMARY KEY, goal_id TEXT NOT NULL REFERENCES goal(id), reviewed_on TEXT NOT NULL, progress_assessment TEXT NOT NULL,
+    decision TEXT NOT NULL CHECK (decision IN ('Continue','Revise','Pause','Close')), ${AUDIT_COLS});
+
+  -- M2 Priority Planning and Execution
+  CREATE TABLE monthly_overview (id TEXT PRIMARY KEY, month TEXT NOT NULL UNIQUE, ${AUDIT_COLS});
+  CREATE TABLE monthly_item (id TEXT PRIMARY KEY, monthly_overview_id TEXT NOT NULL REFERENCES monthly_overview(id),
+    item_type TEXT NOT NULL CHECK (item_type IN ('Fixed commitment','Milestone','Monthly outcome')), description TEXT NOT NULL,
+    item_date TEXT, role_id TEXT REFERENCES role(id), ${AUDIT_COLS},
+    CHECK (item_type <> 'Monthly outcome' OR role_id IS NOT NULL));
+  CREATE TABLE weekly_plan (id TEXT PRIMARY KEY, week_start TEXT NOT NULL UNIQUE, weekly_focus TEXT, known_constraints TEXT,
+    plan_status TEXT NOT NULL DEFAULT 'Draft' CHECK (plan_status IN ('Draft','Confirmed')), ${AUDIT_COLS});
+  CREATE TABLE big_rock (id TEXT PRIMARY KEY, weekly_plan_id TEXT NOT NULL REFERENCES weekly_plan(id), role_id TEXT NOT NULL REFERENCES role(id),
+    goal_id TEXT REFERENCES goal(id), responsibility TEXT, title TEXT NOT NULL, intended_result TEXT NOT NULL,
+    suggested_quadrant TEXT, quadrant_suggestion_reason TEXT, time_matrix_quadrant TEXT, unscheduled_reason TEXT,
+    status TEXT NOT NULL DEFAULT 'Planned' CHECK (status IN ('Planned','In progress','Completed','Deferred','Dropped')), ${AUDIT_COLS});
+  CREATE TABLE daily_plan (id TEXT PRIMARY KEY, plan_date TEXT NOT NULL UNIQUE, main_outcome TEXT NOT NULL, big_rock_id TEXT REFERENCES big_rock(id), ${AUDIT_COLS});
+  CREATE TABLE action (id TEXT PRIMARY KEY, description TEXT NOT NULL,
+    daily_plan_id TEXT REFERENCES daily_plan(id), monthly_overview_id TEXT REFERENCES monthly_overview(id),
+    priority_class TEXT CHECK (priority_class IN ('A','B','C')), sequence_number INTEGER CHECK (sequence_number > 0),
+    suggested_quadrant TEXT, quadrant_suggestion_reason TEXT, time_matrix_quadrant TEXT CHECK (time_matrix_quadrant IN ('I','II','III','IV')),
+    planning_response TEXT,
+    status TEXT NOT NULL DEFAULT 'Not started' CHECK (status IN ('Not started','In progress','Completed','Rescheduled','Delegated','Removed')),
+    rescheduled_date TEXT, delegated_owner_id TEXT REFERENCES person(id), big_rock_id TEXT REFERENCES big_rock(id),
+    captured INTEGER NOT NULL DEFAULT 0, ${AUDIT_COLS},
+    CHECK (daily_plan_id IS NOT NULL OR monthly_overview_id IS NOT NULL),
+    CHECK (daily_plan_id IS NULL OR (priority_class IS NOT NULL AND sequence_number IS NOT NULL)),
+    CHECK (status <> 'Rescheduled' OR rescheduled_date IS NOT NULL),
+    CHECK (status <> 'Delegated' OR delegated_owner_id IS NOT NULL));
+  CREATE TABLE action_status_change (id TEXT PRIMARY KEY, action_id TEXT NOT NULL REFERENCES action(id), new_status TEXT NOT NULL, changed_at TEXT NOT NULL, ${AUDIT_COLS});
+  CREATE TABLE daily_note (id TEXT PRIMARY KEY, note_text TEXT NOT NULL, reason TEXT, owner TEXT, follow_up_date TEXT,
+    action_id TEXT REFERENCES action(id), big_rock_id TEXT REFERENCES big_rock(id), note_date TEXT NOT NULL, ${AUDIT_COLS},
+    CHECK (action_id IS NOT NULL OR big_rock_id IS NOT NULL));
+
+  -- M3 Native calendar
+  CREATE TABLE calendar_entry (id TEXT PRIMARY KEY, title TEXT NOT NULL, start_at TEXT NOT NULL, end_at TEXT NOT NULL,
+    entry_category TEXT NOT NULL CHECK (entry_category IN ('Big Rock','Focused work','Relationship activity','Renewal activity','Personal commitment')),
+    big_rock_id TEXT REFERENCES big_rock(id), action_id TEXT REFERENCES action(id),
+    suggested_quadrant TEXT, quadrant_suggestion_reason TEXT, time_matrix_quadrant TEXT, ${AUDIT_COLS},
+    CHECK (end_at > start_at));
+
+  -- M5 AI mentor (conversations kept for audit, D-018, D-046)
+  CREATE TABLE mentor_interaction (id TEXT PRIMARY KEY, interaction_at TEXT NOT NULL,
+    interaction_type TEXT NOT NULL CHECK (interaction_type IN ('Direction reflection','Commitment alignment')),
+    context_feature TEXT NOT NULL, user_decision TEXT, ${AUDIT_COLS});
+  CREATE TABLE mentor_turn (id TEXT PRIMARY KEY, mentor_interaction_id TEXT NOT NULL REFERENCES mentor_interaction(id), turn_number INTEGER NOT NULL,
+    speaker TEXT NOT NULL CHECK (speaker IN ('User','AI mentor')),
+    turn_kind TEXT NOT NULL CHECK (turn_kind IN ('Message','Reply','Clarifying question','Suggestion')),
+    turn_content TEXT NOT NULL, principle TEXT, turn_at TEXT NOT NULL, ${AUDIT_COLS}, UNIQUE(mentor_interaction_id, turn_number));
+
+  -- M6 reviews read by the planning pages (F28 -> F10, F29 -> F07)
+  CREATE TABLE daily_review (id TEXT PRIMARY KEY, daily_plan_id TEXT NOT NULL UNIQUE REFERENCES daily_plan(id), outcome_comparison TEXT NOT NULL, lesson TEXT, ${AUDIT_COLS});
+  CREATE TABLE weekly_review (id TEXT PRIMARY KEY, weekly_plan_id TEXT NOT NULL UNIQUE REFERENCES weekly_plan(id), advanced_what_mattered TEXT NOT NULL,
+    obstacles TEXT, changes_for_next_week TEXT, ${AUDIT_COLS});
+
+  -- Cross-cutting audit trail (US-002); read-only from the UI
+  CREATE TABLE audit_record (id TEXT PRIMARY KEY, at TEXT NOT NULL, record_type TEXT NOT NULL, description TEXT NOT NULL,
+    feature TEXT NOT NULL, actor TEXT NOT NULL CHECK (actor IN ('User','Planner','AI mentor')), ${AUDIT_COLS});
+  CREATE INDEX audit_at ON audit_record(at);
+  `
+];
+
+export type Row = Record<string, unknown>;
+
+export class Db {
+  readonly raw: DatabaseSync;
+  /** Clock and actor are injectable so tests can fix "now". */
+  now: () => Date = () => new Date();
+
+  constructor(file: string) {
+    if (file !== ':memory:') mkdirSync(dirname(file), { recursive: true });
+    this.raw = new DatabaseSync(file);
+    this.raw.exec('PRAGMA foreign_keys = ON; PRAGMA journal_mode = WAL;');
+    this.migrate();
+  }
+
+  private migrate() {
+    const current = Number((this.raw.prepare('PRAGMA user_version').get() as Row).user_version);
+    for (let v = current; v < MIGRATIONS.length; v++) {
+      this.tx(() => {
+        this.raw.exec(MIGRATIONS[v]);
+        this.raw.exec(`PRAGMA user_version = ${v + 1}`);
+      });
+    }
+  }
+
+  stamp() { return this.now().toISOString(); }
+  id() { return randomUUID(); }
+
+  all<T = Row>(sql: string, ...params: unknown[]): T[] { return this.raw.prepare(sql).all(...(params as never[])) as T[]; }
+  get<T = Row>(sql: string, ...params: unknown[]): T | undefined { return this.raw.prepare(sql).get(...(params as never[])) as T | undefined; }
+  run(sql: string, ...params: unknown[]) { return this.raw.prepare(sql).run(...(params as never[])); }
+
+  /** Insert a row, filling id and the four audit columns. Returns the id. */
+  insert(table: string, values: Row, by = 'User'): string {
+    const id = (values.id as string) || this.id();
+    const at = this.stamp();
+    const row: Row = { ...values, id, created_at: at, created_by: by, updated_at: at, updated_by: by };
+    const cols = Object.keys(row);
+    this.run(`INSERT INTO ${table} (${cols.join(', ')}) VALUES (${cols.map(() => '?').join(', ')})`, ...cols.map(c => row[c] ?? null));
+    return id;
+  }
+
+  /** Update columns on one row and refresh UpdatedAt / UpdatedBy. */
+  update(table: string, id: string, values: Row, by = 'User') {
+    const row: Row = { ...values, updated_at: this.stamp(), updated_by: by };
+    const cols = Object.keys(row);
+    this.run(`UPDATE ${table} SET ${cols.map(c => `${c} = ?`).join(', ')} WHERE id = ?`, ...cols.map(c => row[c] ?? null), id);
+  }
+
+  /** Run fn in one transaction: a change and its audit record commit together (DoD 5.4). Nested calls join the outer one. */
+  private depth = 0;
+  tx<T>(fn: () => T): T {
+    if (this.depth > 0) return fn();
+    this.raw.exec('BEGIN');
+    this.depth++;
+    try {
+      const out = fn();
+      this.raw.exec('COMMIT');
+      return out;
+    } catch (e) {
+      this.raw.exec('ROLLBACK');
+      throw e;
+    } finally {
+      this.depth--;
+    }
+  }
+
+  /** Write an audit record (US-002). Call inside the same tx as the change it describes. */
+  audit(type: string, what: string, feature: string, by: 'User' | 'Planner' | 'AI mentor' = 'User') {
+    this.insert('audit_record', { at: this.stamp(), record_type: type, description: what, feature, actor: by }, by);
+  }
+
+  close() { this.raw.close(); }
+}

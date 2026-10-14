@@ -1,0 +1,84 @@
+import { useEffect } from 'react';
+import { QueryClientProvider } from '@tanstack/react-query';
+import { RouterProvider, useRouter } from './lib/router.tsx';
+import { queryClient } from './lib/queries.ts';
+import { Modal, ToastProvider } from './ui/feedback.tsx';
+import { IconSprite } from './ui/icons.tsx';
+import { Shell } from './shell/Shell.tsx';
+import { Planner, tabFor } from './shell/Planner.tsx';
+import { TodayPage } from './pages/today.tsx';
+import { WeekPage } from './pages/week.tsx';
+import { CalendarPage } from './pages/calendar.tsx';
+import { MonthPage } from './pages/month.tsx';
+import { GoalDetailPage, GoalsPage, MissionPage, RolesPage } from './pages/compass.tsx';
+import { AuditPage } from './pages/audit.tsx';
+import { LaterPage, isLater } from './pages/later.tsx';
+import * as F from './pages/forms.tsx';
+
+const TITLES: Record<string, string> = {
+  today: 'Today', week: 'Week plan', calendar: 'Calendar', month: 'Month', mission: 'Mission & Values', roles: 'Roles', goals: 'Goals', goal: 'Goal',
+  audit: 'Audit Trail', connections: 'Calendar Connections', 'new-task': 'New Task', 'edit-outcome': 'Edit Main Outcome', 'new-note': 'New Note',
+  'new-bigrock': 'New Big Rock', 'edit-week': 'Edit Weekly Focus', 'new-monthly-item': 'New Monthly Item', 'new-entry': 'New Calendar Entry',
+  'edit-entry': 'Edit Calendar Entry', 'new-value': 'New Value', 'edit-value': 'Edit Value', 'edit-mission': 'Edit Mission', 'edit-voice': 'Edit Voice',
+  'new-role': 'New Role', 'new-goal': 'New Goal', 'edit-goal': 'Edit Goal'
+};
+
+function Page({ name, params }: { name: string; params: Record<string, string> }) {
+  switch (name) {
+    case 'today': return <TodayPage />;
+    case 'week': return <WeekPage />;
+    case 'calendar': return <CalendarPage />;
+    case 'month': return <MonthPage />;
+    case 'mission': return <MissionPage />;
+    case 'roles': return <RolesPage />;
+    case 'goals': return <GoalsPage />;
+    case 'goal': return <GoalDetailPage id={params.id ?? ''} />;
+    case 'audit': return <AuditPage />;
+    case 'new-value': return <F.ValueForm />;
+    case 'edit-value': return <F.ValueForm id={params.id} />;
+    case 'edit-mission': return <F.MissionForm />;
+    case 'edit-voice': return <F.VoiceForm />;
+    case 'new-role': return <F.RoleForm />;
+    case 'new-goal': return <F.GoalForm />;
+    case 'edit-goal': return <F.GoalForm id={params.id} />;
+    case 'new-monthly-item': return <F.MonthlyItemForm />;
+    case 'edit-week': return <F.WeekFocusForm />;
+    case 'new-bigrock': return <F.BigRockForm />;
+    case 'edit-outcome': return <F.OutcomeForm />;
+    case 'new-task': return <F.TaskForm id={params.id} list={params.list} />;
+    case 'new-note': return <F.NoteForm />;
+    case 'new-entry': return <F.EntryForm params={params} />;
+    case 'edit-entry': return <F.EntryForm id={params.id} params={params} />;
+    default: return isLater(name) ? <LaterPage route={name} /> : <NotFound />;
+  }
+}
+
+function NotFound() {
+  return <div className="state"><h4>Page not found</h4><p>That address doesn’t match a page in My Compass.</p><a className="btn btn-primary" href="#today">Go to Today</a></div>;
+}
+
+function Routed() {
+  const { route, pending, resolvePending } = useRouter();
+  const { name, params } = route;
+  useEffect(() => {
+    document.title = `${TITLES[name] ?? 'My Compass'} · My Compass`;
+    document.getElementById('canvas')?.scrollTo(0, 0);
+  }, [name, params.id]);
+  // "#mentor" opens the companion instead of navigating away (CC-07).
+  useEffect(() => { if (name === 'mentor') { history.replaceState(null, '', '#today'); window.dispatchEvent(new CustomEvent('mc:mentor', { detail: {} })); } }, [name]);
+  const routeName = name === 'mentor' ? 'today' : name;
+  const inPlanner = !!tabFor(routeName);
+  const active = routeName === 'audit' ? 'audit' : routeName === 'connections' ? 'connections' : 'today';
+  return <Shell active={active}>
+    {inPlanner ? <Planner route={routeName}><Page name={routeName} params={params} /></Planner> : <Page name={routeName} params={params} />}
+    {pending && <Modal title="Discard your changes?" onClose={() => resolvePending(false)} initialFocus="[data-safe]"
+      footer={<><button className="btn btn-ghost" onClick={() => resolvePending(true)}>Discard</button><button className="btn btn-primary" data-safe onClick={() => resolvePending(false)}>Keep editing</button></>}>
+      <p>You have unsaved changes on this page.</p></Modal>}
+  </Shell>;
+}
+
+export function App() {
+  return <QueryClientProvider client={queryClient}><RouterProvider><ToastProvider>
+    <IconSprite /><Routed />
+  </ToastProvider></RouterProvider></QueryClientProvider>;
+}
