@@ -71,6 +71,7 @@ plan.capture(db, { description: 'Ask Priya about the pilot budget' });
 // Yesterday, with a review whose lesson shows on Today (F28 -> F10).
 plan.saveOutcome(db, y, { outcome: 'Get final sign-off on the Step 1–3 specifications', bigRockId: b1 });
 const risk = plan.createAction(db, { description: 'Update the delivery risk register', planFor: 'day', date: y, priority: 'B', sequence: 1 });
+plan.setStatus(db, risk, { status: 'Rescheduled', date: addDays(y, -1) });
 plan.setStatus(db, risk, { status: 'Rescheduled', date: y });
 plan.setStatus(db, risk, { status: 'Rescheduled', date: t });
 const yPlan = db.get<{ id: string }>('SELECT id FROM daily_plan WHERE plan_date = ?', y)!;
@@ -142,5 +143,17 @@ ext(outlook, 'steerco', 'Steering committee', addDays(ws, 3), '10:00', '12:00');
 ext(outlook, 'leave', 'Half-day leave', addDays(ws, 4), '14:00', '18:00');
 ext(google, 'offsite', 'Team offsite', addDays(ws, 9), '00:00', '00:00', addDays(ws, 10));
 syncConflicts(db, addDays(ws, -7), addDays(ws, 14));
+
+// ---- Tier 5: history for reviews and the indicator trend ----
+for (const [weeksAgo, done, total] of [[4, 3, 5], [3, 2, 5], [2, 3, 4], [1, 2, 4]] as const) {
+  const w = addDays(ws, -7 * weeksAgo);
+  for (let i = 0; i < total; i++) {
+    const id = plan.saveBigRock(db, { weekStart: w, roleId: [r1, r2, r4, r5][i % 4], title: `Week ${weeksAgo} priority ${i + 1}`, result: 'Done as planned' });
+    if (i < done) plan.updateBigRock(db, id, { status: 'Completed' });
+  }
+}
+db.insert('weekly_review', { weekly_plan_id: plan.ensureWeek(db, addDays(ws, -7)), advanced_what_mattered: 'Mostly: the specs moved, rides slipped', obstacles: 'Too many ad-hoc vendor calls', changes_for_next_week: 'Book admin work into a calendar slot; keep Saturday evening phone-free.' });
+db.insert('goal_review', { goal_id: g1, reviewed_on: addDays(t, -8), progress_assessment: 'Scope and workflow specifications drafted; data specification under review.', decision: 'Continue' });
+db.insert('goal_review', { goal_id: g6, reviewed_on: addDays(t, -16), progress_assessment: 'No time this quarter while the pilot is running.', decision: 'Pause' });
 db.close();
 console.log(`[my-compass] demo data written to ${file} (today = ${t}, week of ${ws}). Run: npm run dev:demo`);

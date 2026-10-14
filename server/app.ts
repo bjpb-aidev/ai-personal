@@ -8,6 +8,8 @@ import * as cal from './services/calendar.ts';
 import { listAudit } from './services/audit.ts';
 import * as mentor from './mentor/service.ts';
 import * as sug from './mentor/suggestions.ts';
+import * as rev from './services/reviews.ts';
+import { evidence } from './services/evidence.ts';
 import type { MentorProvider } from './mentor/provider.ts';
 import * as rel from './services/relationships.ts';
 import * as ext from './calendars/service.ts';
@@ -50,7 +52,7 @@ export function createApp(db: Db, provider: MentorProvider, opts: { fetcher?: Fe
   r.put('/goals/:id', handle(req => ({ id: dir.saveGoal(db, req.body, p(req.params.id)) })));
 
   // M2 — Planning
-  r.get('/months/:month', handle(req => plan.getMonth(db, p(req.params.month))));
+  r.get('/months/:month', handle(req => ({ ...plan.getMonth(db, p(req.params.month)), previousAdjustments: rev.previousAdjustments(db, p(req.params.month)) })));
   r.post('/monthly-items', handle(req => ({ id: plan.saveMonthlyItem(db, req.body) })));
   r.get('/weeks/:start', handle(req => { const ws = p(req.params.start); return { ...plan.getWeek(db, ws), deposits: rel.depositsBetween(db, ws, addDays(ws, 6)), renewal: rel.renewalForWeek(db, ws), planItems: sug.listPlanItems(db, ws) }; }));
   r.put('/weeks/:start/focus', handle(req => ({ id: plan.saveWeekFocus(db, p(req.params.start), req.body) })));
@@ -122,6 +124,17 @@ export function createApp(db: Db, provider: MentorProvider, opts: { fetcher?: Fe
   r.post('/mentor/conversations/:id/turns', (req, res, next) => { mentor.send(db, provider, req.body, p(req.params.id)).then(c => res.json(c), next); });
   r.post('/mentor/conversations/:id/decision', handle(req => mentor.decide(db, p(req.params.id), req.body)));
   r.get('/mentor/free-slot', handle(() => ({ slot: mentor.freeSlot(db) })));
+
+  // M6 Reviews and indicators; reference pages
+  r.get('/days/:date/review', handle(req => rev.getDailyReview(db, p(req.params.date))));
+  r.put('/days/:date/review', handle(req => rev.saveDailyReview(db, p(req.params.date), req.body)));
+  r.get('/weeks/:start/review', handle(req => rev.getWeeklyReview(db, p(req.params.start))));
+  r.put('/weeks/:start/review', handle(req => rev.saveWeeklyReview(db, p(req.params.start), req.body)));
+  r.get('/months/:month/reflection', handle(req => rev.getMonthlyReflection(db, p(req.params.month))));
+  r.put('/months/:month/reflection', handle(req => rev.saveMonthlyReflection(db, p(req.params.month), req.body)));
+  r.post('/goals/:id/reviews', handle(req => rev.saveGoalReview(db, p(req.params.id), req.body)));
+  r.get('/indicators', handle(req => rev.indicators(db, req.query.weekStart as string | undefined)));
+  r.get('/evidence', handle(() => evidence(db)));
 
   // Compliance
   r.get('/audit', handle(req => listAudit(db, req.query as Record<string, unknown>)));

@@ -15,6 +15,7 @@ export function MonthPage() {
   return <>
     <PageHeader back={['#week', 'Weekly Compass']} eyebrow="Monthly Overview" title={m.label}
       actions={<><a className="btn btn-outline" href="#review-month">Start monthly reflection</a><a className="btn btn-primary" href="#new-monthly-item"><Ic name="plus" size="sm" /> Add monthly item</a></>} />
+    {m.previousAdjustments && <div className="past-banner"><Ic name="refresh" size="sm" /><span><strong>Adjustments from last month’s reflection:</strong> {m.previousAdjustments}</span></div>}
     <div className="grid-main"><div className="col">
       <Card title="Commitments, milestones and outcomes" icon="grid" raw>
         {!m.items.length ? <EmptyState icon="grid" emptyTitle={`Nothing planned for ${m.label.split(' ')[0]}`} emptyLine="Add fixed commitments, milestones and role-linked outcomes." add={['Add monthly item', '#new-monthly-item']} />

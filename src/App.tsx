@@ -15,7 +15,8 @@ import { AuditPage } from './pages/audit.tsx';
 import { ConversationsPage, DelegationsPage, DevelopingPage, PeoplePage, PersonPage } from './pages/people.tsx';
 import { InfluencePage } from './pages/influence.tsx';
 import { ConnectionsPage } from './pages/connections.tsx';
-import { LaterPage, isLater } from './pages/later.tsx';
+import { DailyReviewPage, GoalReviewForm, IndicatorsPage, MonthlyReflectionPage, WeeklyReviewPage } from './pages/reviews.tsx';
+import { HabitsPage, StoicPage } from './pages/foundation.tsx';
 import * as F from './pages/forms.tsx';
 
 const TITLES: Record<string, string> = {
@@ -56,6 +57,13 @@ function Page({ name, params }: { name: string; params: Record<string, string> }
     case 'new-voice': return <F.VoicePlanForm params={params} />;
     case 'new-concern': return <F.ConcernForm />;
     case 'revise-adjustment': return <F.ReviseAdjustmentForm id={params.id ?? ''} />;
+    case 'review-day': return <DailyReviewPage />;
+    case 'review-week': return <WeeklyReviewPage />;
+    case 'review-month': return <MonthlyReflectionPage />;
+    case 'indicators': return <IndicatorsPage />;
+    case 'goal-review': return <GoalReviewForm id={params.id ?? ''} />;
+    case 'habits': return <HabitsPage />;
+    case 'stoic': return <StoicPage />;
     case 'new-value': return <F.ValueForm />;
     case 'edit-value': return <F.ValueForm id={params.id} />;
     case 'edit-mission': return <F.MissionForm />;
@@ -71,7 +79,7 @@ function Page({ name, params }: { name: string; params: Record<string, string> }
     case 'new-note': return <F.NoteForm />;
     case 'new-entry': return <F.EntryForm params={params} />;
     case 'edit-entry': return <F.EntryForm id={params.id} params={params} />;
-    default: return isLater(name) ? <LaterPage route={name} /> : <NotFound />;
+    default: return <NotFound />;
   }
 }
 

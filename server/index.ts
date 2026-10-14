@@ -5,6 +5,7 @@ import { Db } from './db.ts';
 import { createApp } from './app.ts';
 import { createProvider } from './mentor/provider.ts';
 import { plannerUser } from './context.ts';
+import { scheduleRetention } from './retention.ts';
 
 if (existsSync('.env')) process.loadEnvFile('.env');
 else console.log('[my-compass] no .env file; using defaults (see .env.example)');
@@ -13,6 +14,7 @@ else console.log('[my-compass] no .env file; using defaults (see .env.example)')
 const argDb = process.argv.indexOf('--db');
 const db = new Db(argDb > -1 ? process.argv[argDb + 1] : process.env.DB_FILE || 'data/my-compass.db');
 plannerUser(db);
+scheduleRetention(db); // US-003: daily deletion of records older than 7 years
 const provider = await createProvider();
 const app = createApp(db, provider);
 

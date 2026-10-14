@@ -168,6 +168,13 @@ const MIGRATIONS: string[] = [
   ALTER TABLE action ADD COLUMN quadrant_response TEXT CHECK (quadrant_response IN ('Accepted','Changed','Not adopted'));
   ALTER TABLE big_rock ADD COLUMN quadrant_response TEXT CHECK (quadrant_response IN ('Accepted','Changed','Not adopted'));
   ALTER TABLE calendar_entry ADD COLUMN quadrant_response TEXT CHECK (quadrant_response IN ('Accepted','Changed','Not adopted'));
+  `,
+  // ---- Tier 5: monthly reflection (F31) and retention run summaries (US-003) ----
+  `
+  CREATE TABLE monthly_reflection (id TEXT PRIMARY KEY, monthly_overview_id TEXT NOT NULL UNIQUE REFERENCES monthly_overview(id),
+    reflection TEXT, adjustments TEXT NOT NULL, ${AUDIT_COLS});
+  -- One row per retention run: when it ran and how many records of each type it deleted. Holds no deleted content (US-003-AC06).
+  CREATE TABLE retention_run (id TEXT PRIMARY KEY, run_at TEXT NOT NULL, cutoff TEXT NOT NULL, deleted_counts TEXT NOT NULL, ${AUDIT_COLS});
   `
 ];
 

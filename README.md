@@ -2,7 +2,7 @@
 
 A personal planner that connects values, mission and roles with weekly Big Rocks, a prioritized daily list and a native calendar, built on The 7 Habits, First Things First, The 8th Habit and Stoic principles. An AI mentor gives advisory guidance only; every change to the plan is the user's decision.
 
-This repository implements **backlog Tiers 0–4** of the User Story Backlog v0.2 (14 Oct 2026): increment 1 (Tiers 0–2), increment 2 (Tier 3) and increment 3 (Tier 4).
+This repository implements **every tier of the User Story Backlog v0.2 (14 Oct 2026), Tiers 0–5**. The only story not built is US-040 (paging through dates), which is blocked by D-033.
 
 ## Run it
 
@@ -27,7 +27,7 @@ npm run dev:demo
 | `npm run dev` | API (watch mode) and web client together |
 | `npm run dev:demo` | The same, using the demo database |
 | `npm run seed:demo` | Rebuilds `data/demo.db` with sample data |
-| `npm test` | API tests covering the Tier 0–4 acceptance criteria |
+| `npm test` | API tests covering the Tier 0–5 acceptance criteria |
 | `npm run typecheck` | TypeScript check for server, client and tests |
 | `npm run build` then `npm start` | Production build served by the API on port 3001 |
 
@@ -62,10 +62,15 @@ Settings live in `.env` (copy `.env.example`). All are optional.
 | US-014 | Time Matrix: a suggested quadrant for today's tasks and entries and this week's Big Rocks; the AI never sets your placement |
 | US-022–023 | Overlap suggestions as a sticky note on Today: Accept moves your entry, Change opens Revise Adjustment, Dismiss leaves the plan as is; moving the entry yourself closes the suggestion |
 | US-030–031 | Reflection and commitment conversations (built in increment 1); suggestions now name the Big Rock's goal |
+| US-033 | Daily review: compare the outcome with what happened, settle each open task (complete, reschedule to tomorrow, remove or leave), and record a lesson that shows on tomorrow's Today |
+| US-034 | Weekly review with Big Rocks, deposits kept and renewal done; "what should change" shows when you plan next week |
+| US-035 | Goal review: Continue, Revise (opens the goal form), Pause or Close; review history on Goal Detail |
+| US-036 | Monthly reflection; its adjustments show on next month's overview |
+| US-037 | Indicators: Big Rocks completed and scheduled this week, an 8-week trend with a text alternative, and items rescheduled 3 or more times. Calculated each time and never stored |
+| US-038–039 | 7 Habits and Stoic Teachings pages with evidence from your own records; no checkboxes or scores |
+| US-003 | Retention: records are deleted 7 years after creation, with no archive. Runs at start-up and every 24 hours, is safe to re-run, and logs counts only |
 
 **Mentor companion:** a conversation (D-046) that asks a clarifying question when it lacks context, names the principle behind each suggestion, and offers a next step that you confirm. Conversations and turns are kept for audit.
-
-**Later tiers:** pages for Tier 5 (Reviews, Indicators, 7 Habits, Stoic) show a "coming in a later release" page.
 
 **How suggestions are made:** the mentor only proposes. The server checks each proposal before storing it: it must refer to an item the server offered, use a real quadrant or disposition, and for overlaps pick one of the free slots the planner calculated. When a conflict needs resolving, Big Rocks keep their time and commitments with other people move last. Suggestions are generated the first time they're needed. If the mentor fails, existing cards still show, with a Retry message.
 
@@ -96,14 +101,15 @@ Before you switch to `claude`, D-037 still needs to be resolved: confirm which r
 ```
 server/            Express API (TypeScript, Node's built-in node:sqlite)
   db.ts            schema migrations, audit columns, transactions, audit writer
-  services/        direction (M1), planning (M2), calendar (M3), relationships (M4, F12, F27), audit
+  services/        direction (M1), planning (M2), calendar (M3), relationships (M4, F12, F27), reviews (M6), evidence, audit
+  retention.ts     7-year deletion job (US-003)
   calendars/       iCal reading, connections and retrieval (F16), overlap rules (F17)
   secrets.ts       credential encryption
   mentor/          provider interface, simulated and Claude providers, conversations, suggestions (F09, F11, F18, F19)
 shared/            domain enums and record types (Data Entity Spec v0.6), date helpers
 src/               React client (Vite, React Query)
   shell/           master shell and planner frame (CC-06), quick capture
-  pages/           Today, Week, Calendar, Month, Compass, People, Circle of Influence, Connections, Audit, forms
+  pages/           Today, Week, Calendar, Month, Compass, People, Circle of Influence, Reviews, 7 Habits, Stoic, Connections, Audit, forms
   mentor/          mentor companion column (CC-07)
   ui/              design-system components, form contract (CC-02), toasts and modals
 tests/             API tests (Vitest + Supertest)
@@ -117,7 +123,8 @@ These are open decisions. Each choice below can be changed later.
 - **D-031, D-038, sign-in:** one local user and no sign-in. The server listens on 127.0.0.1 only.
 - **D-036, week and time zone:** the week starts on Monday and "today" uses Asia/Singapore. Both are stored on the user record.
 - **D-039, adding people:** people are added inline, from a picker with "Add a person…", in every form that names someone.
-- **D-032, deleting:** nothing can be deleted. Tasks are removed by status; roles are made inactive.
+- **D-032, deleting:** nothing can be deleted by hand. Tasks are removed by status, and roles are made inactive.
+- **D-035, older records with newer ones attached:** a record past 7 years is kept while a younger record still refers to it, and is deleted in the first run after that younger record goes. Nothing is ever left pointing at a deleted record. The planner user record itself is never deleted.
 - **D-033, date navigation:** not included. Pages show today, this week and this month.
 - **D-040, event copies:** each retrieval updates the stored copy of an event rather than adding a new one, and every retrieval is audited. Events that disappear from a feed are kept but no longer shown. Disconnecting keeps the copies too.
 - **D-041, conversation parties:** one party per preparation. The data model allows more.

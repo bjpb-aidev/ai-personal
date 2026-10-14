@@ -17,7 +17,7 @@ export interface DayData {
 }
 export interface WeekData { plan: WeeklyPlan; bigRocks: BigRock[]; mission: string | null; lastWeekChanges: string | null; deposits: Deposit[]; renewal: Renewal[]; planItems: PlanItem[] }
 export interface PersonData { person: PersonSummary; deposits: Deposit[]; delegations: Delegation[]; voicePlans: VoicePlan[] }
-export interface MonthData { month: string; label: string; items: MonthlyItem[]; master: Action[] }
+export interface MonthData { month: string; label: string; items: MonthlyItem[]; master: Action[]; previousAdjustments: string | null }
 export interface GoalData { goal: Goal; bigRocks: { id: string; title: string; result: string; status: string; weekStart: string }[]; reviews: GoalReview[] }
 export interface AuditPage { rows: AuditRecord[]; total: number; page: number; pageSize: number; types: string[] }
 export interface RecentConversation { id: string; type: string; context: string; at: string; turns: number; decision: string | null }
