@@ -116,6 +116,9 @@ export function saveDelegation(db: Db, body: Row) {
   return db.tx(() => {
     const owner = resolvePerson(db, pid, body, 'newOwnerName');
     const id = db.insert('stewardship_delegation', { owner_id: owner, desired_result: result, purpose: text(body.purpose), guidelines: text(body.guidelines), action_id: actionId });
+    // Delegation chosen in plan feasibility: the item references its stewardship agreement (US-027-AC03).
+    const item = text(body.planAdjustmentItemId);
+    if (item && db.get(`SELECT id FROM plan_adjustment_item WHERE id = ? AND disposition = 'Delegate'`, item)) db.update('plan_adjustment_item', item, { stewardship_delegation_id: id });
     if (actionId) {
       const a = getAction(db, actionId);
       if (a.status !== 'Delegated' || a.delegatedOwnerId !== owner) setStatus(db, actionId, { status: 'Delegated', ownerId: owner });

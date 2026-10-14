@@ -54,6 +54,11 @@ export function syncConflicts(db: Db, from: string, to: string) {
       const [a, b] = (c.pair_key as string).split('|').map(id => findItem(db, id));
       if (a && b && overlaps(a, b)) continue;
       db.update('schedule_conflict', c.id as string, { conflict_status: 'Resolved' }, 'Planner');
+      // A pending AI adjustment for this conflict closes: the user resolved it themselves (US-023-AC04).
+      for (const r of db.all<Row>(`SELECT id, suggested_adjustment FROM adjustment_recommendation WHERE schedule_conflict_id = ? AND user_decision IS NULL AND closed_reason IS NULL`, c.id)) {
+        db.update('adjustment_recommendation', r.id as string, { closed_reason: 'Moved by you' });
+        db.audit('AI suggestion', `Overlap resolved by your own change; suggestion not used (${r.suggested_adjustment})`, 'F19');
+      }
     }
   });
 }

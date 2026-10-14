@@ -3,7 +3,8 @@
 import { useEffect, useState } from 'react';
 import type { ReactNode } from 'react';
 import { Ic } from '../ui/icons.tsx';
-import { Pill } from '../ui/components.tsx';
+import { ErrorState, Pill, Skeleton } from '../ui/components.tsx';
+import { SuggestionCardView, usePending } from './suggestions.tsx';
 import { useToast } from '../ui/feedback.tsx';
 import { SubmitButton } from '../ui/form.tsx';
 import { api, ApiError } from '../lib/api.ts';
@@ -31,6 +32,7 @@ export function Companion({ ctx, onHide }: { ctx: MentorCtx; route: string; onHi
   const month = useMonth(ctx === 'month' ? me.data?.month : undefined);
   const recent = useRecentConversations();
   const people = usePeopleSummary();
+  const pending = usePending();
   const [ask] = useState(() => { const a = pendingAsk; pendingAsk = null; return a; });
   const [convId, setConvId] = useState<string | null>(() => ask ? null : sessionStorage.getItem('mc-conv'));
   const conv = useConversation(convId);
@@ -97,8 +99,11 @@ export function Companion({ ctx, onHide }: { ctx: MentorCtx; route: string; onHi
       <button className="icon-btn" aria-label="Hide mentor" aria-controls="companion" onClick={onHide}><Ic name="x" size="sm" /></button></div>
     <span className="ctx"><Ic name="compass" size="sm" /> Looking at: {LABEL[ctx]}</span>
 
-    <section className="comp-sec" aria-labelledby="comp-pend"><h3 id="comp-pend">Pending suggestions (0)</h3>
-      <p className="meta">Nothing waiting for a decision.</p></section>
+    <section className="comp-sec" aria-labelledby="comp-pend"><h3 id="comp-pend">Pending suggestions ({pending.data?.cards.length ?? 0})</h3>
+      {pending.isLoading ? <Skeleton /> : pending.isError ? <ErrorState what="suggestions" retry={() => pending.refetch()} /> : <>
+        {pending.data!.error && <div className="past-banner" role="status"><Ic name="alert" size="sm" /><span>{pending.data!.error}</span><button className="btn btn-ghost sm" onClick={() => pending.refetch()}>Retry</button></div>}
+        {pending.data!.cards.length ? pending.data!.cards.map(card => <SuggestionCardView key={card.kind + card.id} card={card} />) : <p className="meta">Nothing waiting for a decision.</p>}
+      </>}</section>
 
     <section className="comp-sec" aria-labelledby="comp-ask"><h3 id="comp-ask">Conversation</h3>
       {cv && <>

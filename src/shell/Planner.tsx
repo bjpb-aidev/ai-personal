@@ -10,6 +10,7 @@ import { api, ApiError } from '../lib/api.ts';
 import { useMe, useRefresh } from '../lib/queries.ts';
 import { store } from './Shell.tsx';
 import { Companion } from '../mentor/Companion.tsx';
+import { usePending } from '../mentor/suggestions.tsx';
 import { FULLDAY, FULLMON, isoWeek } from '../../shared/dates.ts';
 
 export type MentorCtx = 'today' | 'week' | 'month' | 'compass' | 'people' | 'reviews';
@@ -52,7 +53,7 @@ export function Planner({ route, children }: { route: string; children: ReactNod
   const t = me.data?.today;
   const d = t ? new Date(t + 'T00:00:00') : null;
   const when = d ? `Week ${isoWeek(t!)} · ${FULLDAY[d.getDay()]} ${d.getDate()} ${FULLMON[d.getMonth()]} ${d.getFullYear()}` : '';
-  const pending = 0; // AI suggestion cards (F09, F11, F18) arrive with Tier 4
+  const pending = usePending().data?.cards.length ?? 0;
 
   return <div className="planner">
     <nav className="ptabs" aria-label="Planner sections">{PTABS.map(p =>

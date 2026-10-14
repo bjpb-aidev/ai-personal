@@ -27,7 +27,7 @@ const TITLES: Record<string, string> = {
   delegations: 'Delegations', developing: 'Developing Others', influence: 'Circle of Influence', 'new-deposit': 'Plan Deposit', 'new-renewal': 'Plan Renewal',
   'new-prep': 'Prepare a Conversation', 'new-synergy': 'Record Synergy Outcome', 'new-delegation': 'New Delegation', 'new-voice': 'New Development Plan', 'new-concern': 'Record a Concern',
   habits: '7 Habits', stoic: 'Stoic Teachings', 'review-day': 'Daily Review', 'review-week': 'Weekly Review', 'review-month': 'Monthly Reflection',
-  indicators: 'Indicators', 'goal-review': 'Review Goal'
+  indicators: 'Indicators', 'goal-review': 'Review Goal', 'revise-adjustment': 'Revise Adjustment'
 };
 
 function Page({ name, params }: { name: string; params: Record<string, string> }) {
@@ -55,6 +55,7 @@ function Page({ name, params }: { name: string; params: Record<string, string> }
     case 'new-delegation': return <F.DelegationForm params={params} />;
     case 'new-voice': return <F.VoicePlanForm params={params} />;
     case 'new-concern': return <F.ConcernForm />;
+    case 'revise-adjustment': return <F.ReviseAdjustmentForm id={params.id ?? ''} />;
     case 'new-value': return <F.ValueForm />;
     case 'edit-value': return <F.ValueForm id={params.id} />;
     case 'edit-mission': return <F.MissionForm />;

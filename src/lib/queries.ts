@@ -3,7 +3,7 @@ import { api } from './api.ts';
 import type {
   Action, AuditRecord, BigRock, CalendarEntry, ContributionStatement, DailyNote, Goal, GoalReview, MentorConversation,
   MissionStatement, MonthlyItem, Person, Role, Value, WeeklyPlan,
-  Concern, Connection, Delegation, Deposit, ExternalEvent, PersonSummary, Preparation, Renewal, Synergy, VoicePlan
+  Concern, Connection, Delegation, Deposit, ExternalEvent, PersonSummary, PlanItem, Preparation, Renewal, Synergy, VoicePlan
 } from '../../shared/domain.ts';
 import { useEffect } from 'react';
 
@@ -15,7 +15,7 @@ export interface DayData {
   tasks: Action[]; carried: Action[]; notes: DailyNote[]; reviewed: boolean; yesterdayLesson: string | null; bigRocks: BigRock[];
   deposits: Deposit[]; renewal: Renewal[];
 }
-export interface WeekData { plan: WeeklyPlan; bigRocks: BigRock[]; mission: string | null; lastWeekChanges: string | null; deposits: Deposit[]; renewal: Renewal[] }
+export interface WeekData { plan: WeeklyPlan; bigRocks: BigRock[]; mission: string | null; lastWeekChanges: string | null; deposits: Deposit[]; renewal: Renewal[]; planItems: PlanItem[] }
 export interface PersonData { person: PersonSummary; deposits: Deposit[]; delegations: Delegation[]; voicePlans: VoicePlan[] }
 export interface MonthData { month: string; label: string; items: MonthlyItem[]; master: Action[] }
 export interface GoalData { goal: Goal; bigRocks: { id: string; title: string; result: string; status: string; weekStart: string }[]; reviews: GoalReview[] }

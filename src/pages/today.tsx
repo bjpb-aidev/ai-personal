@@ -9,6 +9,7 @@ import { useCalendar, useDay, useExternal, useMe, useRefresh, useRetrieveOnOpen 
 import { Freshness, srcShort } from './external.tsx';
 import { href } from '../lib/router.tsx';
 import { askMentor } from '../mentor/Companion.tsx';
+import { SuggestionCardView, usePending } from '../mentor/suggestions.tsx';
 import { StatusDialog, useSetStatus } from './taskDialogs.tsx';
 import type { StatusDialogKind } from './taskDialogs.tsx';
 import type { Action, CalendarEntry, ExternalEvent } from '../../shared/domain.ts';
@@ -34,6 +35,9 @@ export function TodayPage() {
   const [dialog, setDialog] = useState<{ task: Action; kind: StatusDialogKind } | null>(null);
   const [menu, setMenu] = useState<Action | null>(null);
   const [fold, setFold] = useState({ notes: false, matrix: false });
+  const pending = usePending();
+  const overlapCards = (pending.data?.cards ?? []).filter(c => c.kind === 'adjustment' && c.date === date);
+  const placements = (pending.data?.cards ?? []).filter(c => c.kind === 'quadrant' && c.where[1] === 'today');
 
   if (me.isLoading || day.isLoading) return <Skeleton />;
   if (me.isError || day.isError || !day.data || !date) return <ErrorState what="today’s plan" retry={() => { me.refetch(); day.refetch(); }} />;
@@ -101,6 +105,9 @@ export function TodayPage() {
         <a className="btn btn-ghost sm" href="#calendar">Week view</a>
         <a className="btn btn-ghost sm" href={href('new-entry', { date, s: '16:00', e: '17:00' })}><Ic name="plus" size="sm" /> Add</a></span></div>
       <Freshness />
+      {overlapCards.map(c => <div key={c.id} className="sticky" role="region" aria-label="Overlap needs a decision">
+        <strong><Ic name="alert" size="sm" /> Overlap: {c.why ?? 'two commitments overlap'}</strong>
+        <SuggestionCardView card={{ ...c, why: null }} showWhere={false} /></div>)}
       {cal.isLoading ? <Skeleton /> : cal.isError ? <ErrorState what="your schedule" retry={() => cal.refetch()} />
         : <Schedule entries={cal.data ?? []} external={ext.data ?? []} />}
     </section>
@@ -152,12 +159,15 @@ export function TodayPage() {
           : <p className="meta">No notes today. Capture decisions as they happen.</p>}
       </details>
       <details className="fold" open={fold.matrix} onToggle={e => setFold(f => ({ ...f, matrix: (e.target as HTMLDetailsElement).open }))}>
-        <summary>Time Matrix</summary>
-        <p className="meta">Quadrants are optional guidance alongside your A–B–C priorities. Set a task’s quadrant under More options when you edit it.</p>
+        <summary>Time Matrix{placements.length ? ` · ${placements.length} placement suggestion${placements.length > 1 ? 's' : ''}` : ''}</summary>
+        <div className="actions" style={{ margin: '4px 0' }}><button className="btn btn-ghost sm" onClick={() => askMentor(tasks.find(isOpen)?.description ?? 'Today')}><Ic name="sparkle" size="sm" /> Ask the mentor</button></div>
+        <p className="meta">Quadrants are optional guidance alongside your A–B–C priorities.</p>
         <div className="matrix">{QUADS.map(([q, label, resp]) => <div key={q} className={`quad ${q === 'II' ? 'q2' : ''}`}>
           <h5><span>Quadrant {q}</span><span className="muted">{resp}</span></h5><span className="meta">{label}</span>
           {tasks.filter(t => t.quadrant === q).map(t => <span key={t.id} className="t">{t.description}</span>)}
           {!tasks.some(t => t.quadrant === q) && <span className="meta">—</span>}</div>)}</div>
+        {placements.length > 0 && <p className="meta">{placements.length} placement suggestion{placements.length > 1 ? 's are' : ' is'} waiting for your decision.</p>}
+        {placements.map(c => <SuggestionCardView key={c.id} card={c} showWhere={false} />)}
       </details>
     </section>
 

@@ -7,6 +7,7 @@ import * as plan from './services/planning.ts';
 import * as cal from './services/calendar.ts';
 import { listAudit } from './services/audit.ts';
 import * as mentor from './mentor/service.ts';
+import * as sug from './mentor/suggestions.ts';
 import type { MentorProvider } from './mentor/provider.ts';
 import * as rel from './services/relationships.ts';
 import * as ext from './calendars/service.ts';
@@ -51,7 +52,7 @@ export function createApp(db: Db, provider: MentorProvider, opts: { fetcher?: Fe
   // M2 — Planning
   r.get('/months/:month', handle(req => plan.getMonth(db, p(req.params.month))));
   r.post('/monthly-items', handle(req => ({ id: plan.saveMonthlyItem(db, req.body) })));
-  r.get('/weeks/:start', handle(req => { const ws = p(req.params.start); return { ...plan.getWeek(db, ws), deposits: rel.depositsBetween(db, ws, addDays(ws, 6)), renewal: rel.renewalForWeek(db, ws) }; }));
+  r.get('/weeks/:start', handle(req => { const ws = p(req.params.start); return { ...plan.getWeek(db, ws), deposits: rel.depositsBetween(db, ws, addDays(ws, 6)), renewal: rel.renewalForWeek(db, ws), planItems: sug.listPlanItems(db, ws) }; }));
   r.put('/weeks/:start/focus', handle(req => ({ id: plan.saveWeekFocus(db, p(req.params.start), req.body) })));
   r.post('/weeks/:start/confirm', handle(req => plan.confirmWeek(db, p(req.params.start))));
   r.post('/big-rocks', handle(req => ({ id: plan.saveBigRock(db, req.body) })));
@@ -102,7 +103,20 @@ export function createApp(db: Db, provider: MentorProvider, opts: { fetcher?: Fe
 
   // M5 — Mentor (advisory only)
   r.get('/mentor/recent', handle(() => mentor.recentConversations(db)));
-  r.get('/mentor/pending', handle(() => [])); // AI suggestion cards arrive with Tier 4 (F09, F11, F18)
+  // Pending AI suggestions (US-029). Missing ones are generated first; if the mentor fails, existing cards still show with the error.
+  r.get('/mentor/pending', handleAsync(async () => {
+    let error: string | null = null;
+    try { await sug.refreshSuggestions(db, provider); }
+    catch (e) { error = 'The mentor didn’t respond, so new suggestions may be missing. Planning still works.'; console.error('[mentor] suggestion refresh failed:', e instanceof Error ? e.message : e); }
+    return { cards: sug.listPending(db), error };
+  }));
+  r.get('/suggestions/adjustment/:id', handle(req => sug.getAdjustment(db, p(req.params.id))));
+  r.post('/suggestions/adjustment/:id', handle(req => sug.decideAdjustment(db, p(req.params.id), req.body)));
+  r.post('/suggestions/adjustment/:id/revise', handle(req => sug.reviseAdjustment(db, p(req.params.id), req.body)));
+  r.post('/suggestions/feasibility/:id', handle(req => sug.respondFeasibility(db, p(req.params.id), req.body)));
+  r.post('/suggestions/quadrant/:kind/:id', handle(req => sug.respondQuadrant(db, p(req.params.kind), p(req.params.id), req.body)));
+  r.post('/plan-items', handle(req => ({ id: sug.addPlanItem(db, req.body) })));
+  r.post('/weeks/:start/reassess', handle(req => sug.reassessWeek(db, p(req.params.start))));
   r.get('/mentor/conversations/:id', handle(req => mentor.getConversation(db, p(req.params.id))));
   r.post('/mentor/conversations', (req, res, next) => { mentor.send(db, provider, req.body).then(c => res.json(c), next); });
   r.post('/mentor/conversations/:id/turns', (req, res, next) => { mentor.send(db, provider, req.body, p(req.params.id)).then(c => res.json(c), next); });

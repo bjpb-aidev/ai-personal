@@ -139,6 +139,35 @@ const MIGRATIONS: string[] = [
   ALTER TABLE calendar_entry ADD COLUMN emotional_bank_account_deposit_id TEXT REFERENCES emotional_bank_account_deposit(id);
   ALTER TABLE calendar_entry ADD COLUMN renewal_commitment_id TEXT REFERENCES renewal_commitment(id);
   ALTER TABLE calendar_entry ADD COLUMN voice_development_plan_id TEXT REFERENCES voice_development_plan(id);
+  `,
+  // ---- Tier 4: AI suggestions the user decides on (D-006, D-020, D-021) ----
+  `
+  -- F09: items to decline, defer or delegate, suggested by the mentor or chosen by the user (D-020).
+  CREATE TABLE plan_adjustment_item (id TEXT PRIMARY KEY, weekly_plan_id TEXT NOT NULL REFERENCES weekly_plan(id),
+    item_kind TEXT NOT NULL CHECK (item_kind IN ('BigRock','Action','CalendarEntry')), item_id TEXT NOT NULL, item_label TEXT NOT NULL,
+    suggested_by_ai INTEGER NOT NULL,
+    suggested_disposition TEXT CHECK (suggested_disposition IN ('Decline','Defer','Delegate')), suggestion_reason TEXT,
+    user_response TEXT CHECK (user_response IN ('Accepted','Changed','Ignored')),
+    disposition TEXT CHECK (disposition IN ('Decline','Defer','Delegate')),
+    stewardship_delegation_id TEXT REFERENCES stewardship_delegation(id), ${AUDIT_COLS},
+    CHECK (suggested_by_ai = 0 OR (suggested_disposition IS NOT NULL AND suggestion_reason IS NOT NULL)),
+    CHECK (suggested_by_ai = 1 OR disposition IS NOT NULL));
+  -- Inferred: when the mentor last assessed a week, so an empty assessment isn't repeated on every page load.
+  ALTER TABLE weekly_plan ADD COLUMN feasibility_assessed_at TEXT;
+
+  -- F18/F19: an AI-suggested adjustment for a conflict and the user's decision. The target entry and times are inferred
+  -- fields: they make "Accept" applicable without parsing the suggestion text.
+  CREATE TABLE adjustment_recommendation (id TEXT PRIMARY KEY, schedule_conflict_id TEXT REFERENCES schedule_conflict(id),
+    calendar_entry_id TEXT NOT NULL REFERENCES calendar_entry(id), suggested_date TEXT NOT NULL, suggested_start TEXT NOT NULL, suggested_end TEXT NOT NULL,
+    trade_off_explanation TEXT NOT NULL, suggested_adjustment TEXT NOT NULL, suggestion_reason TEXT, principle TEXT,
+    user_decision TEXT CHECK (user_decision IN ('Accepted','Revised','Rejected')), revised_adjustment TEXT, decided_at TEXT,
+    closed_reason TEXT, ${AUDIT_COLS},
+    CHECK (user_decision <> 'Revised' OR revised_adjustment IS NOT NULL));
+
+  -- F11: the user's response to a quadrant suggestion (inferred; lets Dismiss clear the card while keeping the AI output).
+  ALTER TABLE action ADD COLUMN quadrant_response TEXT CHECK (quadrant_response IN ('Accepted','Changed','Not adopted'));
+  ALTER TABLE big_rock ADD COLUMN quadrant_response TEXT CHECK (quadrant_response IN ('Accepted','Changed','Not adopted'));
+  ALTER TABLE calendar_entry ADD COLUMN quadrant_response TEXT CHECK (quadrant_response IN ('Accepted','Changed','Not adopted'));
   `
 ];
 

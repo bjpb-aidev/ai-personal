@@ -3,7 +3,7 @@ import { useState } from 'react';
 import type { ReactNode } from 'react';
 import { FormPage, Radios, Select, TextArea, TextField, useForm } from '../ui/form.tsx';
 import type { FieldProps } from '../ui/form.tsx';
-import { ErrorState, Skeleton } from '../ui/components.tsx';
+import { ErrorState, PageHeader, Skeleton } from '../ui/components.tsx';
 import { useToast } from '../ui/feedback.tsx';
 import { api } from '../lib/api.ts';
 import { useAction, useDay, useEntry, useGoal, useMe, useMission, usePeople, useRefresh, useRoles, useValues, useVoice, useVoicePlans, useWeek, useGoals } from '../lib/queries.ts';
@@ -11,7 +11,9 @@ import type { Me } from '../lib/queries.ts';
 import { href, useRouter } from '../lib/router.tsx';
 import { askMentor } from '../mentor/Companion.tsx';
 import { DIMENSION, ENTRY_CATEGORY, MONTHLY_ITEM_TYPE, QUADRANT } from '../../shared/domain.ts';
-import { isDate, isTime, monthLabel, weekRange } from '../../shared/dates.ts';
+import { isDate, isTime, monthLabel, shortDate, weekRange } from '../../shared/dates.ts';
+import { useQuery } from '@tanstack/react-query';
+import { Ic } from '../ui/icons.tsx';
 
 const req = (msg: string) => (v: string) => (v.trim() ? undefined : msg);
 const opt = <T extends string>(xs: readonly T[]) => xs.map(x => [x, x] as [string, string]);
@@ -439,15 +441,15 @@ export function SynergyForm() {
 // ---------- SCR-040 New delegation ----------
 export function DelegationForm({ params }: { params: Record<string, string> }) {
   const me = useMe(), people = usePeople(), day = useDay(me.data?.today);
-  return <Loaded qs={[me, people, day]} what="your people and tasks">{() => <DelegationInner owner={params.owner ?? ''} task={params.task ?? ''}
+  return <Loaded qs={[me, people, day]} what="your people and tasks">{() => <DelegationInner owner={params.owner ?? ''} task={params.task ?? ''} adjustment={params.adjustment ?? ''}
     people={people.data!.map(p => [p.id, p.name] as [string, string])}
     tasks={day.data!.tasks.filter(t => t.status !== 'Completed' && t.status !== 'Removed').map(t => [t.id, t.description] as [string, string])} />}</Loaded>;
 }
-function DelegationInner({ owner, task, people, tasks }: { owner: string; task: string; people: [string, string][]; tasks: [string, string][] }) {
+function DelegationInner({ owner, task, adjustment, people, tasks }: { owner: string; task: string; adjustment: string; people: [string, string][]; tasks: [string, string][] }) {
   const done = useDone();
   const form = useForm({ initial: { ownerId: owner, newOwnerName: '', result: '', purpose: '', guidelines: '', actionId: task },
     rules: { ...personRules('ownerId', 'newOwnerName', 'Choose who owns the result.'), result: req('Describe the desired result.') },
-    submit: async v => { await api.post('/delegations', personBody(v, 'ownerId', 'newOwnerName')); await done('Delegation saved.', '#delegations'); } });
+    submit: async v => { await api.post('/delegations', { ...personBody(v, 'ownerId', 'newOwnerName'), planAdjustmentItemId: adjustment || undefined }); await done('Delegation saved.', adjustment ? '#week' : '#delegations'); } });
   return <FormPage form={form} back={['#delegations', 'Delegations']} eyebrow="The 8th Habit · Stewardship" title="New delegation" submitLabel="Save delegation"
     context={<p className="meta">Delegation tracked privately. Delegates aren’t notified from My Compass.</p>}>
     <PersonPicker form={form} idField="ownerId" nameField="newOwnerName" label="Owner" people={people} />
@@ -490,5 +492,29 @@ export function ConcernForm() {
     <Radios f={form.field('inInfluence')} label="Is any action within your influence?" required options={[['yes', 'Yes'], ['no', 'No']]} />
     {form.values.inInfluence === 'yes' && <TextArea f={form.field('action')} label="Proactive next step" required />}
     {form.values.inInfluence === 'no' && <p className="meta">It will be recorded as outside your influence and closed with no action.</p>}
+  </FormPage>;
+}
+
+// ---------- SCR-026 Revise adjustment (F19 Change) ----------
+interface AdjustmentView { id: string; what: string; why: string | null; tradeOff: string; entryTitle: string; current: { date: string; start: string; end: string }; suggested: { date: string; start: string; end: string }; decided: boolean }
+export function ReviseAdjustmentForm({ id }: { id: string }) {
+  const q = useQuery<AdjustmentView>({ queryKey: ['adjustment', id], queryFn: () => api.get(`/suggestions/adjustment/${id}`), enabled: !!id });
+  return <Loaded qs={[q]} what="the suggestion">{() => q.data!.decided
+    ? <><PageHeader back={['#today', 'Today']} title="Suggestion already decided" /><p className="meta">This suggestion was already accepted, changed, dismissed or resolved by your own change.</p></>
+    : <ReviseInner a={q.data!} />}</Loaded>;
+}
+function ReviseInner({ a }: { a: AdjustmentView }) {
+  const refresh = useRefresh(); const { toast } = useToast(); const { navigate } = useRouter();
+  const form = useForm({ initial: { date: a.suggested.date, start: a.suggested.start, end: a.suggested.end, reason: '' },
+    rules: { date: req('Choose the date.'), start: req('Enter the new start time.'), end: (v, all) => (!v ? 'Enter the new end time.' : all.start && v <= all.start ? 'End time must be after the start time.' : undefined) },
+    submit: async v => { const r = await api.post<{ start: string; end: string }>(`/suggestions/adjustment/${a.id}/revise`, v); await refresh(); toast(`Moved to ${r.start}–${r.end}.`); navigate('#today'); } });
+  return <FormPage form={form} back={['#today', 'Today']} eyebrow="Mentor suggestion" title="Revise adjustment" submitLabel="Apply revised adjustment"
+    context={<div className="sug"><span className="ai-tag"><Ic name="sparkle" size="sm" /> Mentor suggestion · advisory</span><p className="sug-what">{a.what}</p>
+      {a.why && <p className="muted">{a.why}</p>}<p className="meta"><strong>Trade-off:</strong> {a.tradeOff}</p>
+      <p className="meta">“{a.entryTitle}” is now {shortDate(a.current.date)} {a.current.start}–{a.current.end}. External events are never changed.</p></div>}>
+    <TextField f={form.field('date')} label="Date" type="date" required />
+    <TextField f={form.field('start')} label="New start" type="time" required />
+    <TextField f={form.field('end')} label="New end" type="time" required />
+    <TextArea f={form.field('reason')} label="Why you changed it" />
   </FormPage>;
 }

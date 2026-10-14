@@ -99,3 +99,14 @@ export interface Delegation { id: string; ownerId: string; ownerName: string; re
 export interface VoicePlan { id: string; personId: string; personName: string; strengths: string | null; action: string; purpose: string | null }
 export interface Renewal { id: string; dimension: Dimension; activity: string; date: string | null; time: string | null; reflection: string | null; done: boolean; weekStart: string }
 export interface PersonSummary extends Person { roles: { id: string; name: string }[]; lastDeposit: Deposit | null; nextDeposit: Deposit | null }
+// ---------- Tier 4: AI suggestion cards (CC-08) ----------
+export interface SuggestionCard {
+  kind: 'adjustment' | 'feasibility' | 'quadrant'; id: string; what: string; why: string | null; tradeOff: string | null; principle: string;
+  where: [string, string]; date?: string; entryId?: string; disposition?: 'Decline' | 'Defer' | 'Delegate';
+  suggestedQuadrant?: Quadrant; itemKind?: 'Action' | 'BigRock' | 'CalendarEntry'; itemId?: string;
+}
+export interface PlanItem {
+  id: string; itemKind: 'Action' | 'BigRock' | 'CalendarEntry'; itemId: string; label: string; suggestedByAI: boolean;
+  suggested: 'Decline' | 'Defer' | 'Delegate' | null; reason: string | null; response: 'Accepted' | 'Changed' | 'Ignored' | null;
+  disposition: 'Decline' | 'Defer' | 'Delegate' | null; delegationId: string | null;
+}

@@ -2,7 +2,7 @@
 
 A personal planner that connects values, mission and roles with weekly Big Rocks, a prioritized daily list and a native calendar, built on The 7 Habits, First Things First, The 8th Habit and Stoic principles. An AI mentor gives advisory guidance only; every change to the plan is the user's decision.
 
-This repository implements **backlog Tiers 0–3** of the User Story Backlog v0.2 (14 Oct 2026): increment 1 (Tiers 0–2) and increment 2 (Tier 3).
+This repository implements **backlog Tiers 0–4** of the User Story Backlog v0.2 (14 Oct 2026): increment 1 (Tiers 0–2), increment 2 (Tier 3) and increment 3 (Tier 4).
 
 ## Run it
 
@@ -27,7 +27,7 @@ npm run dev:demo
 | `npm run dev` | API (watch mode) and web client together |
 | `npm run dev:demo` | The same, using the demo database |
 | `npm run seed:demo` | Rebuilds `data/demo.db` with sample data |
-| `npm test` | API tests covering the Tier 0–3 acceptance criteria |
+| `npm test` | API tests covering the Tier 0–4 acceptance criteria |
 | `npm run typecheck` | TypeScript check for server, client and tests |
 | `npm run build` then `npm start` | Production build served by the API on port 3001 |
 
@@ -57,10 +57,17 @@ Settings live in `.env` (copy `.env.example`). All are optional.
 | US-027 | Stewardship delegations, tracked privately; a related task is set to Delegated with that owner |
 | US-028 | Developing Others: development plans, shown on Person Detail |
 | US-032 | Sharpen the Saw by dimension on Week plan and Today; mark as done |
+| US-029 | Mentor column lists every pending suggestion; the Mentor button shows the count; deciding anywhere removes the card everywhere |
+| US-012 | Plan feasibility: the mentor suggests items to decline, defer or delegate; Accept, Change or Dismiss; "Mark an item" for your own choices; Delegate continues to New Delegation and links back |
+| US-014 | Time Matrix: a suggested quadrant for today's tasks and entries and this week's Big Rocks; the AI never sets your placement |
+| US-022–023 | Overlap suggestions as a sticky note on Today: Accept moves your entry, Change opens Revise Adjustment, Dismiss leaves the plan as is; moving the entry yourself closes the suggestion |
+| US-030–031 | Reflection and commitment conversations (built in increment 1); suggestions now name the Big Rock's goal |
 
 **Mentor companion:** a conversation (D-046) that asks a clarifying question when it lacks context, names the principle behind each suggestion, and offers a next step that you confirm. Conversations and turns are kept for audit.
 
-**Later tiers:** pages for later tiers (Reviews, Indicators, 7 Habits, Stoic) show a "coming in a later release" page.
+**Later tiers:** pages for Tier 5 (Reviews, Indicators, 7 Habits, Stoic) show a "coming in a later release" page.
+
+**How suggestions are made:** the mentor only proposes. The server checks each proposal before storing it: it must refer to an item the server offered, use a real quadrant or disposition, and for overlaps pick one of the free slots the planner calculated. When a conflict needs resolving, Big Rocks keep their time and commitments with other people move last. Suggestions are generated the first time they're needed. If the mentor fails, existing cards still show, with a Retry message.
 
 ## Connecting your calendars (D-038)
 
@@ -92,7 +99,7 @@ server/            Express API (TypeScript, Node's built-in node:sqlite)
   services/        direction (M1), planning (M2), calendar (M3), relationships (M4, F12, F27), audit
   calendars/       iCal reading, connections and retrieval (F16), overlap rules (F17)
   secrets.ts       credential encryption
-  mentor/          provider interface, simulated and Claude providers, conversation service
+  mentor/          provider interface, simulated and Claude providers, conversations, suggestions (F09, F11, F18, F19)
 shared/            domain enums and record types (Data Entity Spec v0.6), date helpers
 src/               React client (Vite, React Query)
   shell/           master shell and planner frame (CC-06), quick capture
@@ -116,7 +123,11 @@ These are open decisions. Each choice below can be changed later.
 - **D-041, conversation parties:** one party per preparation. The data model allows more.
 - **D-015, overlaps only:** all-day external events are shown, but they don't count as overlaps. Capacity checks are deferred.
 - **Retrieval timing:** events are retrieved when a page opens, but each connection is retrieved at most once every 2 minutes. Retrieval covers 14 days back to 56 days ahead.
-- **Mentor suggestions for overlaps:** AI suggestions for resolving them arrive with Tier 4 (F18, F19).
+- **Inferred fields (Tier 4):** these are additions to the Data Entity Spec:
+  - the target entry and suggested times on AdjustmentRecommendation, so Accept can apply the change;
+  - a quadrant response on tasks, Big Rocks and entries, so Dismiss can clear the card;
+  - when each week was last assessed for feasibility.
+- **Feasibility runs once per week:** use "Ask the mentor again" after adding items. Suggestions are limited to four.
 - **Small additions beyond the spec:**
   - Big Rock status can be changed from the Week plan table.
   - A task rescheduled to today appears under "Carried over to today", with an "Add to today" button.
