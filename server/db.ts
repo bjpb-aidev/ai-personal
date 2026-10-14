@@ -85,6 +85,60 @@ const MIGRATIONS: string[] = [
   CREATE TABLE audit_record (id TEXT PRIMARY KEY, at TEXT NOT NULL, record_type TEXT NOT NULL, description TEXT NOT NULL,
     feature TEXT NOT NULL, actor TEXT NOT NULL CHECK (actor IN ('User','Planner','AI mentor')), ${AUDIT_COLS});
   CREATE INDEX audit_at ON audit_record(at);
+  `,
+  // ---- Tier 3: external calendars, conflicts, relationships, renewal ----
+  `
+  -- Read-only external calendars (F16, D-001, D-025). The secret iCal link is the credential: stored encrypted, never returned.
+  CREATE TABLE external_calendar_connection (id TEXT PRIMARY KEY,
+    provider TEXT NOT NULL CHECK (provider IN ('Google Calendar','Microsoft Outlook')), account_identifier TEXT NOT NULL,
+    calendar_name TEXT, credential TEXT,
+    connection_status TEXT NOT NULL CHECK (connection_status IN ('Connected','Needs re-authorisation','Error','Disconnected')),
+    last_refreshed_at TEXT, last_error TEXT, ${AUDIT_COLS});
+  -- Copies of external events kept for audit (D-017). One copy per provider event, updated on each retrieval (D-040 default).
+  CREATE TABLE external_calendar_event (id TEXT PRIMARY KEY, connection_id TEXT NOT NULL REFERENCES external_calendar_connection(id),
+    provider_event_reference TEXT NOT NULL, title TEXT, start_at TEXT NOT NULL, end_at TEXT NOT NULL, retrieved_at TEXT NOT NULL,
+    is_current INTEGER NOT NULL DEFAULT 1, -- 0 when the event no longer appears in the feed; the copy is kept, not shown
+    ${AUDIT_COLS}, UNIQUE(connection_id, provider_event_reference));
+  CREATE INDEX ext_event_start ON external_calendar_event(start_at);
+
+  -- Rules-based overlap detection (F17, D-015: overlaps only). pair_key identifies the two participants.
+  CREATE TABLE schedule_conflict (id TEXT PRIMARY KEY, conflict_type TEXT NOT NULL DEFAULT 'Overlap' CHECK (conflict_type = 'Overlap'),
+    detected_at TEXT NOT NULL, conflict_status TEXT NOT NULL DEFAULT 'Open' CHECK (conflict_status IN ('Open','Resolved')),
+    pair_key TEXT NOT NULL, ${AUDIT_COLS});
+  CREATE INDEX conflict_pair ON schedule_conflict(pair_key, conflict_status);
+  CREATE TABLE conflict_participant (id TEXT PRIMARY KEY, schedule_conflict_id TEXT NOT NULL REFERENCES schedule_conflict(id),
+    calendar_entry_id TEXT REFERENCES calendar_entry(id), external_calendar_event_id TEXT REFERENCES external_calendar_event(id),
+    big_rock_id TEXT REFERENCES big_rock(id), ${AUDIT_COLS},
+    CHECK (calendar_entry_id IS NOT NULL OR external_calendar_event_id IS NOT NULL OR big_rock_id IS NOT NULL));
+
+  -- F12 Circle of Influence (D-013)
+  CREATE TABLE influence_concern (id TEXT PRIMARY KEY, concern TEXT NOT NULL,
+    influence_status TEXT NOT NULL CHECK (influence_status IN ('Action identified','Outside my influence')), proactive_action TEXT, ${AUDIT_COLS},
+    CHECK ((influence_status = 'Action identified' AND proactive_action IS NOT NULL) OR (influence_status = 'Outside my influence' AND proactive_action IS NULL)));
+
+  -- M4 Relationships and enabling others (private to the user; PDPA applies, D-024)
+  CREATE TABLE emotional_bank_account_deposit (id TEXT PRIMARY KEY, weekly_plan_id TEXT NOT NULL REFERENCES weekly_plan(id),
+    person_id TEXT NOT NULL REFERENCES person(id), deposit_description TEXT NOT NULL, planned_date TEXT NOT NULL,
+    is_kept INTEGER NOT NULL DEFAULT 0, ${AUDIT_COLS});
+  CREATE TABLE seek_first_preparation (id TEXT PRIMARY KEY, conversation_subject TEXT NOT NULL, ${AUDIT_COLS});
+  CREATE TABLE preparation_party (id TEXT PRIMARY KEY, seek_first_preparation_id TEXT NOT NULL REFERENCES seek_first_preparation(id),
+    person_id TEXT NOT NULL REFERENCES person(id), needs_to_understand TEXT NOT NULL, win_win_meaning TEXT, ${AUDIT_COLS});
+  CREATE TABLE synergy_outcome (id TEXT PRIMARY KEY, perspectives_contributed TEXT NOT NULL, third_alternative_options TEXT,
+    agreed_outcome TEXT NOT NULL, ${AUDIT_COLS});
+  CREATE TABLE stewardship_delegation (id TEXT PRIMARY KEY, owner_id TEXT NOT NULL REFERENCES person(id), desired_result TEXT NOT NULL,
+    purpose TEXT, guidelines TEXT, action_id TEXT REFERENCES action(id), ${AUDIT_COLS});
+  CREATE TABLE voice_development_plan (id TEXT PRIMARY KEY, person_id TEXT NOT NULL REFERENCES person(id), strengths TEXT,
+    development_action TEXT NOT NULL, shared_purpose TEXT, ${AUDIT_COLS});
+
+  -- F27 Sharpen the Saw (D-023)
+  CREATE TABLE renewal_commitment (id TEXT PRIMARY KEY, weekly_plan_id TEXT NOT NULL REFERENCES weekly_plan(id),
+    dimension TEXT NOT NULL CHECK (dimension IN ('Physical','Mental','Social/Emotional','Spiritual')), activity TEXT NOT NULL,
+    planned_date TEXT, planned_time TEXT, reflection TEXT, is_completed INTEGER NOT NULL DEFAULT 0, ${AUDIT_COLS});
+
+  -- Calendar entries can give time to a deposit, renewal activity or development action (F15, F20, F24, F27).
+  ALTER TABLE calendar_entry ADD COLUMN emotional_bank_account_deposit_id TEXT REFERENCES emotional_bank_account_deposit(id);
+  ALTER TABLE calendar_entry ADD COLUMN renewal_commitment_id TEXT REFERENCES renewal_commitment(id);
+  ALTER TABLE calendar_entry ADD COLUMN voice_development_plan_id TEXT REFERENCES voice_development_plan(id);
   `
 ];
 

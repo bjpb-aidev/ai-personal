@@ -2,8 +2,10 @@ import { QueryClient, useQuery, useQueryClient } from '@tanstack/react-query';
 import { api } from './api.ts';
 import type {
   Action, AuditRecord, BigRock, CalendarEntry, ContributionStatement, DailyNote, Goal, GoalReview, MentorConversation,
-  MissionStatement, MonthlyItem, Person, Role, Value, WeeklyPlan
+  MissionStatement, MonthlyItem, Person, Role, Value, WeeklyPlan,
+  Concern, Connection, Delegation, Deposit, ExternalEvent, PersonSummary, Preparation, Renewal, Synergy, VoicePlan
 } from '../../shared/domain.ts';
+import { useEffect } from 'react';
 
 export const queryClient = new QueryClient({ defaultOptions: { queries: { retry: 1, refetchOnWindowFocus: false, staleTime: 5_000 } } });
 
@@ -11,8 +13,10 @@ export interface Me { id: string; displayName: string; timeZone: string; weekSta
 export interface DayData {
   date: string; today: string; weekStart: string; plan: { id: string | null; date: string; outcome: string | null; bigRockId: string | null };
   tasks: Action[]; carried: Action[]; notes: DailyNote[]; reviewed: boolean; yesterdayLesson: string | null; bigRocks: BigRock[];
+  deposits: Deposit[]; renewal: Renewal[];
 }
-export interface WeekData { plan: WeeklyPlan; bigRocks: BigRock[]; mission: string | null; lastWeekChanges: string | null }
+export interface WeekData { plan: WeeklyPlan; bigRocks: BigRock[]; mission: string | null; lastWeekChanges: string | null; deposits: Deposit[]; renewal: Renewal[] }
+export interface PersonData { person: PersonSummary; deposits: Deposit[]; delegations: Delegation[]; voicePlans: VoicePlan[] }
 export interface MonthData { month: string; label: string; items: MonthlyItem[]; master: Action[] }
 export interface GoalData { goal: Goal; bigRocks: { id: string; title: string; result: string; status: string; weekStart: string }[]; reviews: GoalReview[] }
 export interface AuditPage { rows: AuditRecord[]; total: number; page: number; pageSize: number; types: string[] }
@@ -38,6 +42,25 @@ export const useAudit = (qs: string) => q<AuditPage>(['audit', qs], `/audit?${qs
 export const useRecentConversations = () => q<RecentConversation[]>(['mentor', 'recent'], '/mentor/recent');
 export const useConversation = (id?: string | null) => q<MentorConversation>(['mentor', 'conv', id], `/mentor/conversations/${id}`, !!id);
 export const useFreeSlot = () => q<{ slot: [string, string] | null }>(['mentor', 'slot'], '/mentor/free-slot');
+
+export const useConnections = () => q<Connection[]>(['connections'], '/connections');
+export const useExternal = (from?: string, to?: string) => q<ExternalEvent[]>(['external', from, to], `/calendar/external?from=${from}&to=${to}`, !!from && !!to);
+export const useConcerns = () => q<Concern[]>(['concerns'], '/concerns');
+export const usePeopleSummary = () => q<PersonSummary[]>(['people', 'summary'], '/people/summary');
+export const usePerson = (id: string) => q<PersonData>(['person', id], `/people/${id}`, !!id);
+export const usePreparations = () => q<Preparation[]>(['preparations'], '/preparations');
+export const useSynergy = () => q<Synergy[]>(['synergy'], '/synergy');
+export const useDelegations = () => q<Delegation[]>(['delegations'], '/delegations');
+export const useVoicePlans = () => q<VoicePlan[]>(['voice-plans'], '/voice-plans');
+
+/**
+ * External events are retrieved when Calendar or Today opens, or weekly planning starts (D-014). No background refresh;
+ * the server skips a connection retrieved in the last two minutes. Failures never block planning.
+ */
+export function useRetrieveOnOpen() {
+  const qc = useQueryClient();
+  useEffect(() => { api.post('/calendar/retrieve').then(() => qc.invalidateQueries(), () => qc.invalidateQueries({ queryKey: ['connections'] })); }, [qc]);
+}
 
 /** Single user and small data: after any change, refresh everything shown. */
 export function useRefresh() {

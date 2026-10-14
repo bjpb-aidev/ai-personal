@@ -2,14 +2,15 @@
 import { useState } from 'react';
 import type { ReactNode } from 'react';
 import { FormPage, Radios, Select, TextArea, TextField, useForm } from '../ui/form.tsx';
+import type { FieldProps } from '../ui/form.tsx';
 import { ErrorState, Skeleton } from '../ui/components.tsx';
 import { useToast } from '../ui/feedback.tsx';
 import { api } from '../lib/api.ts';
-import { useAction, useDay, useEntry, useGoal, useMe, useMission, usePeople, useRefresh, useRoles, useValues, useVoice, useWeek, useGoals } from '../lib/queries.ts';
+import { useAction, useDay, useEntry, useGoal, useMe, useMission, usePeople, useRefresh, useRoles, useValues, useVoice, useVoicePlans, useWeek, useGoals } from '../lib/queries.ts';
 import type { Me } from '../lib/queries.ts';
-import { useRouter } from '../lib/router.tsx';
+import { href, useRouter } from '../lib/router.tsx';
 import { askMentor } from '../mentor/Companion.tsx';
-import { ENTRY_CATEGORY, MONTHLY_ITEM_TYPE, QUADRANT } from '../../shared/domain.ts';
+import { DIMENSION, ENTRY_CATEGORY, MONTHLY_ITEM_TYPE, QUADRANT } from '../../shared/domain.ts';
 import { isDate, isTime, monthLabel, weekRange } from '../../shared/dates.ts';
 
 const req = (msg: string) => (v: string) => (v.trim() ? undefined : msg);
@@ -285,23 +286,30 @@ function NoteInner({ date, links }: { date: string; links: [string, string][] })
 // ---------- SCR-032 / SCR-043 New and edit calendar entry ----------
 export function EntryForm({ id, params }: { id?: string; params: Record<string, string> }) {
   const me = useMe(); const day = useDay(me.data?.today); const entry = useEntry(id); const action = useAction(params.task);
-  return <Loaded qs={[me, day, ...(id ? [entry] : []), ...(params.task ? [action] : [])]} what="the calendar entry">{() => {
+  const week = useWeek(me.data?.weekStart); const voice = useVoicePlans();
+  return <Loaded qs={[me, day, week, voice, ...(id ? [entry] : []), ...(params.task ? [action] : [])]} what="the calendar entry">{() => {
     const e = entry.data, a = action.data;
+    const dep = week.data!.deposits.find(d => d.id === (e?.depositId ?? params.deposit));
+    const ren = week.data!.renewal.find(r => r.id === (e?.renewalId ?? params.renewal));
+    const vp = voice.data!.find(v => v.id === (e?.voicePlanId ?? params.voice));
+    const linkFor = dep ? `Relationship deposit: ${dep.personName}` : ren ? `Renewal: ${ren.activity}` : vp ? `Development plan: ${vp.personName}` : null;
     const rocks = day.data!.bigRocks.map(b => [b.id, b.title] as [string, string]);
     const tasks = day.data!.tasks.filter(t => t.status !== 'Completed' && t.status !== 'Removed').map(t => [t.id, t.description] as [string, string]);
     if (a && !tasks.some(t => t[0] === a.id)) tasks.unshift([a.id, a.description]);
     const rock = params.bigrock ? day.data!.bigRocks.find(b => b.id === params.bigrock) : undefined;
-    return <EntryInner id={id} rocks={rocks} tasks={tasks} initial={e
+    const links = { depositId: dep?.id ?? '', renewalId: ren?.id ?? '', voicePlanId: vp?.id ?? '' };
+    return <EntryInner id={id} rocks={rocks} tasks={tasks} links={links} linkFor={linkFor} initial={e
       ? { title: e.title, category: e.category, date: e.date, start: e.start, end: e.end, bigRockId: e.bigRockId ?? '', actionId: e.actionId ?? '' }
       : {
-        title: a?.description ?? rock?.title ?? params.title ?? '', category: a ? 'Focused work' : rock ? 'Big Rock' : '',
+        title: a?.description ?? rock?.title ?? (dep ? `Deposit: ${dep.personName} — ${dep.description}` : ren ? ren.activity : vp ? `Develop ${vp.personName}: ${vp.action}` : params.title ?? ''),
+        category: a ? 'Focused work' : rock ? 'Big Rock' : dep || vp ? 'Relationship activity' : ren ? 'Renewal activity' : '',
         date: isDate(params.date) ? params.date : me.data!.today, start: isTime(params.s) ? params.s : '', end: isTime(params.e) ? params.e : '',
         bigRockId: rock?.id ?? a?.bigRockId ?? '', actionId: a?.id ?? ''
       }} />;
   }}</Loaded>;
 }
 type EntryValues = Record<'title' | 'category' | 'date' | 'start' | 'end' | 'bigRockId' | 'actionId', string>;
-function EntryInner({ id, rocks, tasks, initial }: { id?: string; rocks: [string, string][]; tasks: [string, string][]; initial: EntryValues }) {
+function EntryInner({ id, rocks, tasks, links, linkFor, initial }: { id?: string; rocks: [string, string][]; tasks: [string, string][]; links: Record<string, string>; linkFor: string | null; initial: EntryValues }) {
   const refresh = useRefresh(); const { toast } = useToast(); const { navigate } = useRouter();
   const form = useForm<EntryValues>({ initial,
     rules: {
@@ -309,13 +317,13 @@ function EntryInner({ id, rocks, tasks, initial }: { id?: string; rocks: [string
       end: (v, all) => (!v ? 'Enter the end time.' : all.start && v <= all.start ? 'End time must be after the start time.' : undefined)
     },
     submit: async v => {
-      const r = id ? await api.put<{ overlaps: string[] }>(`/calendar/${id}`, v) : await api.post<{ overlaps: string[] }>('/calendar', v);
+      const r = id ? await api.put<{ overlaps: string[] }>(`/calendar/${id}`, { ...v, ...links }) : await api.post<{ overlaps: string[] }>('/calendar', { ...v, ...links });
       await refresh();
       if (r.overlaps.length) toast(`Saved. It overlaps “${r.overlaps[0]}”.`, 'warning'); else toast('Calendar entry saved.');
       navigate('#calendar');
     } });
   return <FormPage form={form} back={['#calendar', 'Calendar']} eyebrow="Calendar" title={id ? 'Edit calendar entry' : 'New calendar entry'} submitLabel={id ? 'Save changes' : 'Save entry'}
-    context={<p className="meta">Entries live in My Compass only; they are never written to Google Calendar or Outlook.</p>}>
+    context={<p className="meta">{linkFor ? <><strong>Linked to {linkFor}.</strong> </> : null}Entries live in My Compass only; they are never written to Google Calendar or Outlook.</p>}>
     <TextField f={form.field('title')} label="Title" required />
     <Select f={form.field('category')} label="Category" required options={opt(ENTRY_CATEGORY)} />
     <TextField f={form.field('date')} label="Date" type="date" required />
@@ -323,5 +331,164 @@ function EntryInner({ id, rocks, tasks, initial }: { id?: string; rocks: [string
     <TextField f={form.field('end')} label="End" type="time" required />
     <Select f={form.field('bigRockId')} label="Big Rock" options={rocks} placeholder="None" />
     <Select f={form.field('actionId')} label="Task" options={tasks} placeholder="None" help="A task can have several work sessions." />
+  </FormPage>;
+}
+
+// ================= Tier 3 forms =================
+
+/** Person picker with "Add a person…" (D-039: picker with Add person). */
+function PersonPicker({ form, idField, nameField, label, people }: {
+  form: { field: (n: never) => FieldProps; values: Record<string, string> }; idField: string; nameField: string; label: string; people: [string, string][];
+}) {
+  const f = form.field(idField as never);
+  return <>
+    <Select f={f} label={label} required options={[...people, ['__new__', 'Add a person…']]} placeholder={people.length ? 'Choose…' : 'Choose “Add a person…”'} />
+    {form.values[idField] === '__new__' && <TextField f={form.field(nameField as never)} label="New person’s name" required help="Notes about people stay private to you." />}
+  </>;
+}
+const personRules = (idField: string, nameField: string, msg: string) => ({
+  [idField]: req(msg),
+  [nameField]: (v: string, all: Record<string, string>) => (all[idField] === '__new__' && !v.trim() ? 'Enter the person’s name.' : undefined)
+});
+const personBody = (v: Record<string, string>, idField: string, nameField: string) => ({ ...v, [idField]: v[idField] === '__new__' ? '' : v[idField], [nameField]: v[idField] === '__new__' ? v[nameField] : '' });
+
+/** After saving something that may need time, offer to schedule it (F20, F24, F27 → F15). */
+function useDoneWithSchedule() {
+  const refresh = useRefresh(); const { toast } = useToast(); const { navigate } = useRouter();
+  return async (message: string, to: string, schedule?: string) => {
+    await refresh(); toast(message, 'success', schedule ? { label: 'Give it time', run: () => navigate(schedule) } : undefined); navigate(to);
+  };
+}
+
+// ---------- SCR-029 Plan deposit ----------
+export function DepositForm({ params }: { params: Record<string, string> }) {
+  const me = useMe(), people = usePeople();
+  return <Loaded qs={[me, people]} what="your people">{() => <DepositInner today={me.data!.today} people={people.data!.map(p => [p.id, p.name] as [string, string])} person={params.person ?? ''} />}</Loaded>;
+}
+function DepositInner({ today, people, person }: { today: string; people: [string, string][]; person: string }) {
+  const done = useDoneWithSchedule();
+  const form = useForm({ initial: { personId: person, newPersonName: '', description: '', date: today },
+    rules: { ...personRules('personId', 'newPersonName', 'Choose the relationship.'), description: req('Describe the planned deposit.'), date: req('Choose the planned date.') },
+    submit: async v => {
+      const { id } = await api.post('/deposits', personBody(v, 'personId', 'newPersonName'));
+      await done('Deposit planned.', '#week', href('new-entry', { deposit: id, date: v.date }));
+    } });
+  return <FormPage form={form} back={['#week', 'Weekly Compass']} eyebrow="Emotional Bank Account" title="Plan a deposit" submitLabel="Save deposit"
+    context={<p className="meta">A deliberate act that builds trust: listening, keeping a promise, showing appreciation. Private to you; the person isn’t notified.</p>}>
+    <PersonPicker form={form} idField="personId" nameField="newPersonName" label="Relationship" people={people} />
+    <TextArea f={form.field('description')} label="Planned deposit" required />
+    <TextField f={form.field('date')} label="Planned date" type="date" required />
+  </FormPage>;
+}
+
+// ---------- SCR-030 Plan renewal ----------
+export function RenewalForm() {
+  const me = useMe();
+  return <Loaded qs={[me]} what="this week">{() => <RenewalInner me={me.data!} />}</Loaded>;
+}
+function RenewalInner({ me }: { me: Me }) {
+  const done = useDoneWithSchedule();
+  const form = useForm({ initial: { dimension: '', activity: '', date: '', time: '', reflection: '' },
+    rules: { dimension: req('Choose the dimension.'), activity: req('Describe the renewal activity.'), date: (v, all) => (all.time && !v ? 'Choose the day for this time.' : undefined) },
+    submit: async v => {
+      const { id } = await api.post('/renewal', { ...v, weekStart: me.weekStart });
+      const end = v.time ? `${String(Math.min(23, Number(v.time.slice(0, 2)) + 1)).padStart(2, '0')}${v.time.slice(2)}` : undefined;
+      await done('Renewal planned.', '#week', href('new-entry', { renewal: id, date: v.date || undefined, s: v.time || undefined, e: end }));
+    } });
+  return <FormPage form={form} back={['#week', 'Weekly Compass']} eyebrow="Sharpen the Saw" title="Plan renewal" submitLabel="Save renewal"
+    context={<p className="meta">Renew your capacity across body, mind, heart and spirit. Without a date it counts for the week of {weekRange(me.weekStart)}.</p>}>
+    <Select f={form.field('dimension')} label="Dimension" required options={opt(DIMENSION)} />
+    <TextField f={form.field('activity')} label="Activity" required />
+    <TextField f={form.field('date')} label="Day" type="date" />
+    <TextField f={form.field('time')} label="Planned time" type="time" />
+    <TextArea f={form.field('reflection')} label="Reflection" help="Optional: why it matters, or how it went." />
+  </FormPage>;
+}
+
+// ---------- SCR-038 Prepare a conversation ----------
+export function PrepForm() {
+  const people = usePeople();
+  return <Loaded qs={[people]} what="your people">{() => <PrepInner people={people.data!.map(p => [p.id, p.name] as [string, string])} />}</Loaded>;
+}
+function PrepInner({ people }: { people: [string, string][] }) {
+  const done = useDone();
+  const form = useForm({ initial: { subject: '', personId: '', newPersonName: '', needs: '', winWin: '' },
+    rules: { subject: req('Enter what the conversation is about.'), ...personRules('personId', 'newPersonName', 'Choose the other party.'), needs: req('Write what you need to understand about their needs.') },
+    submit: async v => { await api.post('/preparations', personBody(v, 'personId', 'newPersonName')); await done('Preparation saved.', '#conversations'); } });
+  return <FormPage form={form} back={['#conversations', 'Conversations']} eyebrow="Habit 5 · Seek first to understand" title="Prepare a conversation" submitLabel="Save preparation">
+    <TextField f={form.field('subject')} label="Subject" required />
+    <PersonPicker form={form} idField="personId" nameField="newPersonName" label="Party" people={people} />
+    <TextArea f={form.field('needs')} label="What I need to understand about their needs" required />
+    <TextArea f={form.field('winWin')} label="What a Win-Win would mean for them" />
+  </FormPage>;
+}
+
+// ---------- SCR-039 Record Synergy outcome ----------
+export function SynergyForm() {
+  const done = useDone();
+  const form = useForm({ initial: { perspectives: '', options: '', outcome: '' },
+    rules: { perspectives: req('Record the perspectives contributed.'), outcome: req('Record the agreed outcome.') },
+    submit: async v => { await api.post('/synergy', v); await done('Synergy outcome saved.', '#conversations'); } });
+  return <FormPage form={form} back={['#conversations', 'Conversations']} eyebrow="Habit 6 · Synergize" title="Record Synergy outcome" submitLabel="Save outcome">
+    <TextArea f={form.field('perspectives')} label="Perspectives contributed" required />
+    <TextArea f={form.field('options')} label="Third Alternative options" help="Options you developed together that were better than either starting position." />
+    <TextArea f={form.field('outcome')} label="Agreed outcome" required />
+  </FormPage>;
+}
+
+// ---------- SCR-040 New delegation ----------
+export function DelegationForm({ params }: { params: Record<string, string> }) {
+  const me = useMe(), people = usePeople(), day = useDay(me.data?.today);
+  return <Loaded qs={[me, people, day]} what="your people and tasks">{() => <DelegationInner owner={params.owner ?? ''} task={params.task ?? ''}
+    people={people.data!.map(p => [p.id, p.name] as [string, string])}
+    tasks={day.data!.tasks.filter(t => t.status !== 'Completed' && t.status !== 'Removed').map(t => [t.id, t.description] as [string, string])} />}</Loaded>;
+}
+function DelegationInner({ owner, task, people, tasks }: { owner: string; task: string; people: [string, string][]; tasks: [string, string][] }) {
+  const done = useDone();
+  const form = useForm({ initial: { ownerId: owner, newOwnerName: '', result: '', purpose: '', guidelines: '', actionId: task },
+    rules: { ...personRules('ownerId', 'newOwnerName', 'Choose who owns the result.'), result: req('Describe the desired result.') },
+    submit: async v => { await api.post('/delegations', personBody(v, 'ownerId', 'newOwnerName')); await done('Delegation saved.', '#delegations'); } });
+  return <FormPage form={form} back={['#delegations', 'Delegations']} eyebrow="The 8th Habit · Stewardship" title="New delegation" submitLabel="Save delegation"
+    context={<p className="meta">Delegation tracked privately. Delegates aren’t notified from My Compass.</p>}>
+    <PersonPicker form={form} idField="ownerId" nameField="newOwnerName" label="Owner" people={people} />
+    <TextArea f={form.field('result')} label="Desired result" required />
+    <TextArea f={form.field('purpose')} label="Purpose" help="Why the result matters." />
+    <TextArea f={form.field('guidelines')} label="Guidelines" />
+    <Select f={form.field('actionId')} label="Related task" options={tasks} placeholder="None" help="The task will show the owner as delegated." />
+  </FormPage>;
+}
+
+// ---------- SCR-041 New development plan ----------
+export function VoicePlanForm({ params }: { params: Record<string, string> }) {
+  const people = usePeople();
+  return <Loaded qs={[people]} what="your people">{() => <VoicePlanInner person={params.person ?? ''} people={people.data!.map(p => [p.id, p.name] as [string, string])} />}</Loaded>;
+}
+function VoicePlanInner({ person, people }: { person: string; people: [string, string][] }) {
+  const done = useDoneWithSchedule();
+  const form = useForm({ initial: { personId: person, newPersonName: '', strengths: '', action: '', purpose: '' },
+    rules: { ...personRules('personId', 'newPersonName', 'Choose the person.'), action: req('Describe the development action.') },
+    submit: async v => { const { id } = await api.post('/voice-plans', personBody(v, 'personId', 'newPersonName')); await done('Development plan saved.', '#developing', href('new-entry', { voice: id })); } });
+  return <FormPage form={form} back={['#developing', 'Developing Others']} eyebrow="The 8th Habit" title="New development plan" submitLabel="Save plan">
+    <PersonPicker form={form} idField="personId" nameField="newPersonName" label="Person" people={people} />
+    <TextArea f={form.field('strengths')} label="Strengths" help="What you see in them." />
+    <TextArea f={form.field('action')} label="Development action" required help="One action that builds their confidence, ownership or contribution." />
+    <TextField f={form.field('purpose')} label="Shared purpose" />
+  </FormPage>;
+}
+
+// ---------- SCR-042 Record a concern ----------
+export function ConcernForm() {
+  const done = useDone();
+  const form = useForm({ initial: { concern: '', inInfluence: '', action: '' },
+    rules: { concern: req('Enter the concern.'), inInfluence: req('Choose whether any action is within your influence.'), action: (v, all) => (all.inInfluence === 'yes' && !v.trim() ? 'Enter the next step you can take.' : undefined) },
+    submit: async v => {
+      await api.post('/concerns', v);
+      await done(v.inInfluence === 'yes' ? 'Concern saved with a next step.' : 'Concern closed as outside your influence.', '#influence');
+    } });
+  return <FormPage form={form} back={['#influence', 'Circle of Influence']} eyebrow="Habit 1 · Be proactive" title="Record a concern" submitLabel="Save concern">
+    <TextArea f={form.field('concern')} label="Concern" required />
+    <Radios f={form.field('inInfluence')} label="Is any action within your influence?" required options={[['yes', 'Yes'], ['no', 'No']]} />
+    {form.values.inInfluence === 'yes' && <TextArea f={form.field('action')} label="Proactive next step" required />}
+    {form.values.inInfluence === 'no' && <p className="meta">It will be recorded as outside your influence and closed with no action.</p>}
   </FormPage>;
 }

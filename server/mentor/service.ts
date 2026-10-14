@@ -8,7 +8,7 @@ import { fromMin, toMin } from '../../shared/dates.ts';
 import type { MentorContext, MentorProvider } from './provider.ts';
 import { getMission, listGoals, listValues } from '../services/direction.ts';
 import { getDay } from '../services/planning.ts';
-import { listEntries } from '../services/calendar.ts';
+import { itemsBetween } from '../calendars/conflicts.ts';
 
 const feature = (type: MentorType) => (type === 'Direction reflection' ? 'F25' : 'F26');
 
@@ -30,10 +30,10 @@ export function recentConversations(db: Db, limit = 10) {
     .map(r => ({ id: r.id as string, type: r.interaction_type as string, context: r.context_feature as string, at: r.interaction_at as string, turns: Number(r.turns), decision: r.user_decision as string | null }));
 }
 
-/** First free hour between 13:00 and 20:00 today, from native entries (for "Pick a time slot"). */
+/** First free hour between 13:00 and 20:00 today, around native entries and external events (for "Pick a time slot"). */
 export function freeSlot(db: Db): [string, string] | null {
   const d = today(db);
-  const busy = listEntries(db, d, d).map(e => [toMin(e.start), toMin(e.end)]);
+  const busy = itemsBetween(db, d, d).filter(e => e.startAt.slice(0, 10) === d).map(e => [toMin(e.startAt.slice(11, 16)), e.endAt.slice(0, 10) > d ? 24 * 60 : toMin(e.endAt.slice(11, 16))]);
   for (let m = 13 * 60; m + 60 <= 20 * 60; m += 30) if (!busy.some(([s, e]) => s < m + 60 && e > m)) return [fromMin(m), fromMin(m + 60)];
   return null;
 }

@@ -7,7 +7,7 @@ import { Pill } from '../ui/components.tsx';
 import { useToast } from '../ui/feedback.tsx';
 import { SubmitButton } from '../ui/form.tsx';
 import { api, ApiError } from '../lib/api.ts';
-import { useConversation, useDay, useFreeSlot, useMe, useMonth, useRecentConversations, useRefresh, useWeek } from '../lib/queries.ts';
+import { useConversation, useDay, useFreeSlot, useMe, useMonth, usePeopleSummary, useRecentConversations, useRefresh, useWeek } from '../lib/queries.ts';
 import { href } from '../lib/router.tsx';
 import type { MentorCtx } from '../shell/Planner.tsx';
 import type { Action, MentorConversation, MentorType } from '../../shared/domain.ts';
@@ -30,6 +30,7 @@ export function Companion({ ctx, onHide }: { ctx: MentorCtx; route: string; onHi
   const week = useWeek(ctx === 'week' ? me.data?.weekStart : undefined);
   const month = useMonth(ctx === 'month' ? me.data?.month : undefined);
   const recent = useRecentConversations();
+  const people = usePeopleSummary();
   const [ask] = useState(() => { const a = pendingAsk; pendingAsk = null; return a; });
   const [convId, setConvId] = useState<string | null>(() => ask ? null : sessionStorage.getItem('mc-conv'));
   const conv = useConversation(convId);
@@ -64,7 +65,7 @@ export function Companion({ ctx, onHide }: { ctx: MentorCtx; route: string; onHi
     : ctx === 'week' ? (week.data?.bigRocks ?? []).map(b => 'Big Rock: ' + b.title)
     : ctx === 'month' ? (month.data?.master ?? []).map(t => t.description)
     : ctx === 'compass' ? DIRECTION
-    : ctx === 'people' ? ['A relationship that needs attention'] : ['Today', 'This week', 'This month'];
+    : ctx === 'people' ? (people.data ?? []).map(p => 'Relationship with ' + p.name).concat(['A relationship that needs attention']) : ['Today', 'This week', 'This month'];
   const chosen = about && (options.includes(about) || about) ? about : options[0] ?? '';
   const allOptions = chosen && !options.includes(chosen) ? [chosen, ...options] : options;
 

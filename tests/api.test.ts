@@ -191,7 +191,8 @@ describe('US-018 calendar', () => {
     expect(res.body.overlaps).toEqual(['Lunch']);
     const list = (await request(app).get('/api/calendar?from=2026-10-12&to=2026-10-18')).body;
     expect(list.every((e: { overlaps: boolean }) => e.overlaps)).toBe(true);
-    expect((await request(app).get('/api/audit')).body.rows[0].what).toBe('“Review” moved to Tue 13 Oct 12:00–13:30');
+    expect((await request(app).get('/api/audit?type=Calendar%20change')).body.rows[0].what).toBe('“Review” moved to Tue 13 Oct 12:00–13:30');
+    expect((await request(app).get('/api/audit?type=Conflict%20detected')).body.rows[0].what).toBe('“Review” overlaps “Lunch” on Tue 13 Oct');
   });
   it('lists a task’s work sessions (D-044)', async () => {
     await dayPlan(); const id = await task();

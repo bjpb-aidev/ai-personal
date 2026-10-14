@@ -7,19 +7,20 @@ import { Ic } from '../ui/icons.tsx';
 import { Card, ErrorState, PageHeader, Pill, Skeleton } from '../ui/components.tsx';
 import { useToast } from '../ui/feedback.tsx';
 import { api } from '../lib/api.ts';
-import { useCalendar, useMe, useRefresh } from '../lib/queries.ts';
+import { useCalendar, useExternal, useMe, useRefresh, useRetrieveOnOpen } from '../lib/queries.ts';
+import { Freshness, srcShort } from './external.tsx';
 import { href, useRouter } from '../lib/router.tsx';
-import type { CalendarEntry } from '../../shared/domain.ts';
+import type { CalendarEntry, ExternalEvent } from '../../shared/domain.ts';
 import { DAYS, addDays, fromMin, shortDate, toMin, weekRange } from '../../shared/dates.ts';
 
 const START = 6 * 60, END = 21 * 60, H = 40; // 40px per hour
 const px = (min: number) => ((min - START) / 60) * H;
 
 /** Side-by-side lanes for overlapping entries in one day column, so no entry hides another. */
-function lanes(day: CalendarEntry[]) {
+function lanes(day: { id: string; start: string; end: string }[]) {
   const sorted = [...day].sort((a, b) => a.start.localeCompare(b.start) || b.end.localeCompare(a.end));
   const out = new Map<string, { lane: number; of: number }>();
-  let cluster: CalendarEntry[] = [], laneEnds: string[] = [], clusterEnd = '';
+  let cluster: { id: string }[] = [], laneEnds: string[] = [], clusterEnd = '';
   const flush = () => { cluster.forEach(e => out.set(e.id, { lane: out.get(e.id)!.lane, of: laneEnds.length })); cluster = []; laneEnds = []; };
   for (const e of sorted) {
     if (cluster.length && e.start >= clusterEnd) flush();
@@ -45,11 +46,15 @@ export function CalendarPage() {
   const { navigate } = useRouter();
   const drag = useRef<Drag | null>(null);
   const qc = useQueryClient();
+  const ext = useExternal(ws, ws ? addDays(ws, 6) : undefined);
+  useRetrieveOnOpen();
 
   if (me.isLoading || cal.isLoading) return <Skeleton />;
   if (!ws || cal.isError) return <ErrorState what="the calendar" retry={() => cal.refetch()} />;
   const entries = cal.data ?? [];
-  const overlapCount = entries.filter(e => e.overlaps).length;
+  const external = (ext.data ?? []).filter(e => !e.allDay);
+  const allDay = (ext.data ?? []).filter(e => e.allDay);
+  const overlapCount = entries.filter(e => e.overlaps).length + external.filter(e => e.overlaps).length;
 
   async function commit(e: CalendarEntry, date: string, s: number, en: number, how: 'moved' | 'resized') {
     const prev = { date: e.date, start: e.start, end: e.end };
@@ -72,6 +77,7 @@ export function CalendarPage() {
   function onPointerDown(ev: ReactPointerEvent<HTMLDivElement>) {
     if (ev.button !== 0) return;
     const target = ev.target as HTMLElement;
+    if (target.closest('.ev.ext')) { toast('External events are read-only. Change them in Google Calendar or Outlook.', 'info'); return; }
     const el = target.closest<HTMLElement>('.ev.edit');
     const grid = ev.currentTarget;
     const cols = [...grid.querySelectorAll<HTMLElement>('.day')];
@@ -133,10 +139,11 @@ export function CalendarPage() {
     <PageHeader back={['#week', 'Weekly Compass']} eyebrow="Calendar" title={weekRange(ws)}
       sub="Drag your entries to move them, drag the bottom edge to change the end time, or click an empty slot to add one. Time you protect here doesn’t block your Google Calendar or Outlook, so colleagues can still book it there."
       actions={<><a className="btn btn-outline" href="#connections"><Ic name="link" size="sm" /> Connections</a><a className="btn btn-primary" href="#new-entry"><Ic name="plus" size="sm" /> Add calendar entry</a></>} />
+    <Freshness />
     <div className="legend">
       <span><i className="sw" style={{ background: 'var(--badge-violet-bg)' }} />Big Rock</span>
       <span><i className="sw" style={{ background: 'var(--badge-info-bg)' }} />Other My Compass entry</span>
-      <span><i className="sw" style={{ background: 'repeating-linear-gradient(135deg,var(--color-surface) 0 3px,var(--surface-hover) 3px 6px)' }} />Google Calendar / Outlook (read-only, once connected)</span>
+      <span><i className="sw" style={{ background: 'repeating-linear-gradient(135deg,var(--color-surface) 0 3px,var(--surface-hover) 3px 6px)' }} />Google Calendar / Outlook (read-only)</span>
       {overlapCount ? <span><Pill kind="warning">{`Overlapping entries: ${overlapCount}`}</Pill> marked with an amber edge</span> : <span><Pill kind="success">No overlaps</Pill></span>}
     </div>
     <Card title="Week" icon="calendar" raw>
@@ -144,11 +151,14 @@ export function CalendarPage() {
         <div className="week" aria-label={`Week of ${weekRange(ws)}`} onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={onPointerUp}
           onPointerCancel={() => { drag.current = null; refresh(); }}>
           <div className="dh" aria-hidden="true" />
-          {days.map(d => <div key={d} className={`dh ${d === me.data?.today ? 'today' : ''}`}>{DAYS[new Date(d + 'T00:00:00').getDay()]} {Number(d.slice(8))}{d === me.data?.today ? ' · Today' : ''}</div>)}
+          {days.map(d => <div key={d} className={`dh ${d === me.data?.today ? 'today' : ''}`}>{DAYS[new Date(d + 'T00:00:00').getDay()]} {Number(d.slice(8))}{d === me.data?.today ? ' · Today' : ''}
+            {allDay.filter(e => e.date <= d && d < addDays(e.date, 1)).map(e => <span key={e.id} className="chip" style={{ display: 'flex', marginTop: 4, fontWeight: 500 }} title={`${e.source} · read-only`}>{e.title} · {srcShort(e.source)}</span>)}</div>)}
           <div className="hours" style={{ height: ((END - START) / 60) * H }}>{Array.from({ length: (END - START) / 60 }, (_, i) =>
             <span key={i} style={{ top: i * H }}>{String(6 + i).padStart(2, '0')}:00</span>)}</div>
           {days.map((d, i) => <div key={d} className="day" data-i={i} data-date={d} style={{ height: ((END - START) / 60) * H }} title="Click an empty slot to add an entry">
-            {(() => { const dayEntries = entries.filter(e => e.date === d); const lay = lanes(dayEntries); return dayEntries.map(e => {
+            {(() => { const dayEntries = entries.filter(e => e.date === d); const dayExt = external.filter(e => e.date === d); const lay = lanes([...dayEntries, ...dayExt]);
+              const extBlocks = dayExt.map(e => <ExtBlock key={e.id} e={e} lane={lay.get(e.id)!} />);
+              return [...extBlocks, ...dayEntries.map(e => {
               const s = Math.max(START, toMin(e.start)), en = Math.min(END, toMin(e.end));
               if (en <= START || s >= END) return null;
               const { lane, of } = lay.get(e.id)!;
@@ -157,10 +167,20 @@ export function CalendarPage() {
                 aria-label={`${e.title}, ${shortDate(e.date)} ${e.start} to ${e.end}${e.overlaps ? ', overlaps another commitment' : ''}. Drag to move, drag the bottom edge to resize, or press Enter to edit. Arrow keys move it; Shift plus Up or Down changes the end time.`}
                 onKeyDown={ev => onKey(ev, e)} style={{ top: px(s), height: ((en - s) / 60) * H - 2, ...pos }}>
                 <b>{e.title}</b><span className="evt">{`${e.start}–${e.end}`}</span><span className="rz" data-rz aria-hidden="true" /></div>;
-            }); })()}</div>)}
+            })]; })()}</div>)}
         </div>
       </div>
       <p className="meta" style={{ padding: '8px 16px 12px' }}>Times snap to 30 minutes between 06:00 and 21:00. Dragging works best with a mouse or trackpad; on touch screens you can tap an entry to edit it.</p>
     </Card>
   </>;
+}
+
+/** A read-only external event: hatched, with its source; can't be dragged, resized or edited (US-020-AC03, AC04). */
+function ExtBlock({ e, lane }: { e: ExternalEvent; lane: { lane: number; of: number } }) {
+  const s = Math.max(START, toMin(e.start)), en = Math.min(END, toMin(e.end));
+  if (en <= START || s >= END) return null;
+  const pos = lane.of > 1 ? { left: `calc(${(lane.lane / lane.of) * 100}% + 2px)`, right: 'auto', width: `calc(${100 / lane.of}% - 4px)` } : {};
+  return <div className={`ev ext ${e.overlaps ? 'conflict' : ''}`} style={{ top: px(s), height: ((en - s) / 60) * H - 2, ...pos }}
+    title={`${e.title} — ${e.source}, read-only`} aria-label={`${e.title}, ${e.start} to ${e.end}, ${e.source}, read-only${e.overlaps ? ', overlaps another commitment' : ''}`}>
+    <b>{e.title}</b>{srcShort(e.source)} · read-only</div>;
 }

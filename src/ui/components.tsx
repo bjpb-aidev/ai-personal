@@ -110,8 +110,8 @@ export function DataTable<T>({ cols, rows, sort, dir, onSort, rowKey }: {
   </table></div>;
 }
 
-export function Toolbar({ what, unit, count, list, tabs, tabsLabel, facets }: {
-  what: string; unit: string; count: number; list: ReturnType<typeof useListState>;
+export function Toolbar({ what, unit, plural, count, list, tabs, tabsLabel, facets }: {
+  what: string; unit: string; plural?: string; count: number; list: ReturnType<typeof useListState>;
   tabs?: string[]; tabsLabel?: string; facets?: { key: string; label: string; opts: [string, string][] }[];
 }) {
   return <div className="toolbar" role="search">
@@ -126,6 +126,6 @@ export function Toolbar({ what, unit, count, list, tabs, tabsLabel, facets }: {
         <option value="">All</option>{f.opts.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
       </select></label>)}
     {list.anyFilter && <button className="btn btn-ghost sm" onClick={list.reset}>Reset</button>}
-    <span className="count" aria-live="polite">{count} {count === 1 ? unit : unit + 's'}</span>
+    <span className="count" aria-live="polite">{count} {count === 1 ? unit : plural ?? unit + 's'}</span>
   </div>;
 }

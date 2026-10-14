@@ -5,12 +5,13 @@ import type { IconName } from '../ui/icons.tsx';
 import { EmptyState, ErrorState, Pill, Skeleton } from '../ui/components.tsx';
 import { Modal, useToast } from '../ui/feedback.tsx';
 import { api } from '../lib/api.ts';
-import { useCalendar, useDay, useMe, useRefresh } from '../lib/queries.ts';
+import { useCalendar, useDay, useExternal, useMe, useRefresh, useRetrieveOnOpen } from '../lib/queries.ts';
+import { Freshness, srcShort } from './external.tsx';
 import { href } from '../lib/router.tsx';
 import { askMentor } from '../mentor/Companion.tsx';
 import { StatusDialog, useSetStatus } from './taskDialogs.tsx';
 import type { StatusDialogKind } from './taskDialogs.tsx';
-import type { Action, CalendarEntry } from '../../shared/domain.ts';
+import type { Action, CalendarEntry, ExternalEvent } from '../../shared/domain.ts';
 import { DAYS, FULLDAY, MON, dayOfYear, daysInYear, isoWeek, monthLabel, shortDate, toMin } from '../../shared/dates.ts';
 
 const SYM: Record<string, [IconName, string]> = {
@@ -25,6 +26,8 @@ export function TodayPage() {
   const date = me.data?.today;
   const day = useDay(date);
   const cal = useCalendar(date, date);
+  const ext = useExternal(date, date);
+  useRetrieveOnOpen();
   const setStatus = useSetStatus();
   const refresh = useRefresh();
   const { toast } = useToast();
@@ -46,6 +49,13 @@ export function TodayPage() {
       if (t.status === 'Completed' || t.status === 'Removed') await setStatus(t, { status: 'Not started' }, { undo: false });
       else await setStatus(t, { status: 'Completed' }); // one tap completes, Undo offered (D-042)
     } catch { toast('Couldn’t update the task.', 'error'); }
+  }
+  async function tick(kind: 'deposit' | 'renewal', id: string, on: boolean) {
+    try {
+      await api.post(kind === 'deposit' ? `/deposits/${id}/kept` : `/renewal/${id}/done`, kind === 'deposit' ? { kept: on } : { done: on });
+      await refresh();
+      toast(on ? (kind === 'deposit' ? 'Deposit marked as made.' : 'Renewal marked as done.') : 'Marked as not done.');
+    } catch { toast('Couldn’t save that.', 'error'); }
   }
   async function pull(t: Action) {
     try { await api.post(`/days/${date}/pull/${t.id}`); await refresh(); toast('Added to today’s list.'); }
@@ -90,9 +100,9 @@ export function TodayPage() {
       <div className="leaf-h"><span>Appointment schedule</span><span className="actions">
         <a className="btn btn-ghost sm" href="#calendar">Week view</a>
         <a className="btn btn-ghost sm" href={href('new-entry', { date, s: '16:00', e: '17:00' })}><Ic name="plus" size="sm" /> Add</a></span></div>
-      <p className="fresh meta"><Ic name="info" size="sm" /><span>Google Calendar and Outlook aren’t connected yet. Their events will show here, read-only.</span></p>
+      <Freshness />
       {cal.isLoading ? <Skeleton /> : cal.isError ? <ErrorState what="your schedule" retry={() => cal.refetch()} />
-        : <Schedule entries={cal.data ?? []} />}
+        : <Schedule entries={cal.data ?? []} external={ext.data ?? []} />}
     </section>
 
     <section className="leaf" aria-label="Right page: tasks and notes">
@@ -120,6 +130,19 @@ export function TodayPage() {
           <div className="legend-sm" aria-label="Status symbols">{Object.entries(SYM).map(([k, [icon]]) => <span key={k}><Ic name={icon} size="sm" />{k}</span>)}</div>
           <p className="meta">Tap a status circle to complete a task (Undo is offered). ⋯ holds reschedule, delegate, remove, schedule and Big Rock link.</p>
         </>}
+
+      <div className="boxes">
+        <div className="box"><h4><Ic name="heart" size="sm" /> Relationship intention</h4>
+          {d.deposits.length ? d.deposits.map(dp => <div key={dp.id} style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+            <span><strong>{dp.personName}</strong> — {dp.description}</span>
+            <label className="check"><input type="checkbox" checked={dp.kept} onChange={e => tick('deposit', dp.id, e.target.checked)} /> Deposit made</label></div>)
+            : <span className="meta">No deposit planned today. <a href="#new-deposit">Plan one</a></span>}</div>
+        <div className="box"><h4><Ic name="sprout" size="sm" /> Sharpen the Saw today</h4>
+          {d.renewal.length ? d.renewal.map(r => <label key={r.id} className="check">
+            <input type="checkbox" checked={r.done} onChange={e => tick('renewal', r.id, e.target.checked)} />
+            <span>{r.activity} <span className="meta">· {r.dimension}{r.time ? ` · ${r.time}` : ''}</span></span></label>)
+            : <span className="meta">Nothing planned today. <a href="#new-renewal">Plan renewal</a></span>}</div>
+      </div>
 
       <details className="fold" open={fold.notes} onToggle={e => setFold(f => ({ ...f, notes: (e.target as HTMLDetailsElement).open }))}>
         <summary>Daily notes &amp; decisions ({d.notes.length})</summary>
@@ -154,16 +177,22 @@ export function TodayPage() {
 }
 
 /** Ruled 06:00–21:00 schedule of today's native entries; overlaps marked with the amber edge. */
-function Schedule({ entries }: { entries: CalendarEntry[] }) {
-  if (!entries.length) return <EmptyState icon="calendar" emptyTitle="Nothing scheduled today" emptyLine="Give today’s Big Rock protected time." add={['Add calendar entry', '#new-entry']} />;
+function Schedule({ entries, external }: { entries: CalendarEntry[]; external: ExternalEvent[] }) {
+  const allDay = external.filter(e => e.allDay);
+  const timed = external.filter(e => !e.allDay);
+  if (!entries.length && !timed.length && !allDay.length) return <EmptyState icon="calendar" emptyTitle="Nothing scheduled today" emptyLine="Give today’s Big Rock protected time." add={['Add calendar entry', '#new-entry']} />;
   const hours = Array.from({ length: 16 }, (_, i) => 6 + i);
-  const outside = entries.filter(e => toMin(e.start) < 360 || toMin(e.start) >= 22 * 60);
+  const outside = [...entries, ...timed].filter(e => toMin(e.start) < 360 || toMin(e.start) >= 22 * 60);
   return <div className="sched">
+    {allDay.map(e => <div key={e.id} className="appt ext" style={{ margin: '4px 0' }} title={`${e.source} · read-only`}><span>All day: {e.title}</span><span className="tm">{srcShort(e.source)} · read-only</span></div>)}
     {outside.length > 0 && <p className="meta">Also today: {outside.map(e => `${e.title} ${e.start}`).join(', ')}</p>}
     {hours.map(h => <div key={h} className="sched-row"><span className="hr">{String(h).padStart(2, '0')}:00</span><div className="slot">
       {entries.filter(e => Math.floor(toMin(e.start) / 60) === h).map(e =>
         <a key={e.id} className={`appt ${e.category === 'Big Rock' ? 'bigrock' : 'native'} ${e.overlaps ? 'conflict' : ''}`} href={href('edit-entry', { id: e.id })}>
           <span>{e.title}</span><span className="tm">{e.start}–{e.end}{e.actionId ? ' · task session' : ''}{e.overlaps ? ' · overlaps' : ''}</span></a>)}
+      {timed.filter(e => Math.floor(toMin(e.start) / 60) === h).map(e =>
+        <div key={e.id} className={`appt ext ${e.overlaps ? 'conflict' : ''}`} title={`${e.source} · read-only`}>
+          <span>{e.title}</span><span className="tm">{e.start}–{e.end} · {srcShort(e.source)} · read-only{e.overlaps ? ' · overlaps' : ''}</span></div>)}
     </div></div>)}
   </div>;
 }

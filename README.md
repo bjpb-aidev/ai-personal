@@ -2,7 +2,7 @@
 
 A personal planner that connects values, mission and roles with weekly Big Rocks, a prioritized daily list and a native calendar, built on The 7 Habits, First Things First, The 8th Habit and Stoic principles. An AI mentor gives advisory guidance only; every change to the plan is the user's decision.
 
-This repository implements **increment 1: backlog Tiers 0–2** of the User Story Backlog v0.2 (14 Oct 2026).
+This repository implements **backlog Tiers 0–3** of the User Story Backlog v0.2 (14 Oct 2026): increment 1 (Tiers 0–2) and increment 2 (Tier 3).
 
 ## Run it
 
@@ -27,7 +27,7 @@ npm run dev:demo
 | `npm run dev` | API (watch mode) and web client together |
 | `npm run dev:demo` | The same, using the demo database |
 | `npm run seed:demo` | Rebuilds `data/demo.db` with sample data |
-| `npm test` | API tests covering the Tier 0–2 acceptance criteria |
+| `npm test` | API tests covering the Tier 0–3 acceptance criteria |
 | `npm run typecheck` | TypeScript check for server, client and tests |
 | `npm run build` then `npm start` | Production build served by the API on port 3001 |
 
@@ -48,10 +48,32 @@ Settings live in `.env` (copy `.env.example`). All are optional.
 | US-017 | Daily notes and decisions linked to a task or Big Rock |
 | US-018 | Calendar week grid with drag, resize, keyboard moves, click-to-create, Undo; task work sessions (D-044) |
 | US-041 | Quick capture from any planner page to the month's master list; Organise |
+| US-015 | Circle of Influence: record a concern with a next step, or close it as outside your influence (D-013) |
+| US-019 | Calendar Connections: Google Calendar and Outlook through each calendar's secret iCal address; Test Configuration before Save; states Connected, Needs re-authorisation, Error, Disconnected |
+| US-020 | External events retrieved when Today or Calendar opens or weekly planning starts (D-014); shown hatched and read-only with the source name; last-retrieved time and a warning when a connection needs attention |
+| US-021 | Overlap rules: native entries against each other and against external events (never two external events); conflicts are recorded, audited and resolved when the overlap goes away |
+| US-024 | Emotional Bank Account deposits on Week plan, Today, People and Person Detail; mark as made |
+| US-025–026 | Conversations: Seek First preparations and Synergy outcomes |
+| US-027 | Stewardship delegations, tracked privately; a related task is set to Delegated with that owner |
+| US-028 | Developing Others: development plans, shown on Person Detail |
+| US-032 | Sharpen the Saw by dimension on Week plan and Today; mark as done |
 
 **Mentor companion:** a conversation (D-046) that asks a clarifying question when it lacks context, names the principle behind each suggestion, and offers a next step that you confirm. Conversations and turns are kept for audit.
 
-**Later tiers:** routes for later-tier pages (People, Reviews, 7 Habits, Stoic, Circle of Influence, Calendar Connections) show a "coming in a later release" page.
+**Later tiers:** pages for later tiers (Reviews, Indicators, 7 Habits, Stoic) show a "coming in a later release" page.
+
+## Connecting your calendars (D-038)
+
+My Compass reads your calendars through each calendar's private iCal address. The address only allows reading, so My Compass can't change your events.
+
+- **Google Calendar (web):** Settings › your calendar › Integrate calendar › "Secret address in iCal format".
+- **Outlook (web):** Settings › Calendar › Shared calendars › Publish a calendar › "Can view all details" › copy the ICS link.
+
+Paste the address in **Calendar Connections**, then select **Test Configuration**. Save appears after the test passes. The address is encrypted at rest with AES-256-GCM and is never shown again.
+
+The encryption key is kept apart from the planner database, in `data/credential.key`. You can supply `CREDENTIAL_KEY` (base64, 32 bytes) instead. Keep the key safe: without it, saved addresses can't be decrypted and you would need to paste them again.
+
+Recurring events are expanded, and times are converted to your time zone. Providers may refresh these feeds only every few hours.
 
 ## The AI mentor (D-037)
 
@@ -67,12 +89,14 @@ Before you switch to `claude`, D-037 still needs to be resolved: confirm which r
 ```
 server/            Express API (TypeScript, Node's built-in node:sqlite)
   db.ts            schema migrations, audit columns, transactions, audit writer
-  services/        direction (M1), planning (M2), calendar (M3), audit
+  services/        direction (M1), planning (M2), calendar (M3), relationships (M4, F12, F27), audit
+  calendars/       iCal reading, connections and retrieval (F16), overlap rules (F17)
+  secrets.ts       credential encryption
   mentor/          provider interface, simulated and Claude providers, conversation service
 shared/            domain enums and record types (Data Entity Spec v0.6), date helpers
 src/               React client (Vite, React Query)
   shell/           master shell and planner frame (CC-06), quick capture
-  pages/           Today, Week, Calendar, Month, Compass, Audit, forms
+  pages/           Today, Week, Calendar, Month, Compass, People, Circle of Influence, Connections, Audit, forms
   mentor/          mentor companion column (CC-07)
   ui/              design-system components, form contract (CC-02), toasts and modals
 tests/             API tests (Vitest + Supertest)
@@ -85,10 +109,14 @@ These are open decisions. Each choice below can be changed later.
 - **D-030, stack:** React, TypeScript and Vite on the client; Node, Express and SQLite on the server.
 - **D-031, D-038, sign-in:** one local user and no sign-in. The server listens on 127.0.0.1 only.
 - **D-036, week and time zone:** the week starts on Monday and "today" uses Asia/Singapore. Both are stored on the user record.
-- **D-039, adding people:** people are added inline, in the New Role form and in the Delegate dialog.
+- **D-039, adding people:** people are added inline, from a picker with "Add a person…", in every form that names someone.
 - **D-032, deleting:** nothing can be deleted. Tasks are removed by status; roles are made inactive.
 - **D-033, date navigation:** not included. Pages show today, this week and this month.
-- **Tier 3 timing:** overlap detection currently covers native entries only. External calendars, ScheduleConflict records and AI adjustment suggestions arrive with Tier 3–4.
+- **D-040, event copies:** each retrieval updates the stored copy of an event rather than adding a new one, and every retrieval is audited. Events that disappear from a feed are kept but no longer shown. Disconnecting keeps the copies too.
+- **D-041, conversation parties:** one party per preparation. The data model allows more.
+- **D-015, overlaps only:** all-day external events are shown, but they don't count as overlaps. Capacity checks are deferred.
+- **Retrieval timing:** events are retrieved when a page opens, but each connection is retrieved at most once every 2 minutes. Retrieval covers 14 days back to 56 days ahead.
+- **Mentor suggestions for overlaps:** AI suggestions for resolving them arrive with Tier 4 (F18, F19).
 - **Small additions beyond the spec:**
   - Big Rock status can be changed from the Week plan table.
   - A task rescheduled to today appears under "Carried over to today", with an "Add to today" button.

@@ -12,6 +12,9 @@ import { CalendarPage } from './pages/calendar.tsx';
 import { MonthPage } from './pages/month.tsx';
 import { GoalDetailPage, GoalsPage, MissionPage, RolesPage } from './pages/compass.tsx';
 import { AuditPage } from './pages/audit.tsx';
+import { ConversationsPage, DelegationsPage, DevelopingPage, PeoplePage, PersonPage } from './pages/people.tsx';
+import { InfluencePage } from './pages/influence.tsx';
+import { ConnectionsPage } from './pages/connections.tsx';
 import { LaterPage, isLater } from './pages/later.tsx';
 import * as F from './pages/forms.tsx';
 
@@ -20,7 +23,11 @@ const TITLES: Record<string, string> = {
   audit: 'Audit Trail', connections: 'Calendar Connections', 'new-task': 'New Task', 'edit-outcome': 'Edit Main Outcome', 'new-note': 'New Note',
   'new-bigrock': 'New Big Rock', 'edit-week': 'Edit Weekly Focus', 'new-monthly-item': 'New Monthly Item', 'new-entry': 'New Calendar Entry',
   'edit-entry': 'Edit Calendar Entry', 'new-value': 'New Value', 'edit-value': 'Edit Value', 'edit-mission': 'Edit Mission', 'edit-voice': 'Edit Voice',
-  'new-role': 'New Role', 'new-goal': 'New Goal', 'edit-goal': 'Edit Goal'
+  'new-role': 'New Role', 'new-goal': 'New Goal', 'edit-goal': 'Edit Goal', people: 'People', person: 'Person', conversations: 'Conversations',
+  delegations: 'Delegations', developing: 'Developing Others', influence: 'Circle of Influence', 'new-deposit': 'Plan Deposit', 'new-renewal': 'Plan Renewal',
+  'new-prep': 'Prepare a Conversation', 'new-synergy': 'Record Synergy Outcome', 'new-delegation': 'New Delegation', 'new-voice': 'New Development Plan', 'new-concern': 'Record a Concern',
+  habits: '7 Habits', stoic: 'Stoic Teachings', 'review-day': 'Daily Review', 'review-week': 'Weekly Review', 'review-month': 'Monthly Reflection',
+  indicators: 'Indicators', 'goal-review': 'Review Goal'
 };
 
 function Page({ name, params }: { name: string; params: Record<string, string> }) {
@@ -34,6 +41,20 @@ function Page({ name, params }: { name: string; params: Record<string, string> }
     case 'goals': return <GoalsPage />;
     case 'goal': return <GoalDetailPage id={params.id ?? ''} />;
     case 'audit': return <AuditPage />;
+    case 'connections': return <ConnectionsPage />;
+    case 'people': return <PeoplePage />;
+    case 'person': return <PersonPage id={params.id ?? ''} />;
+    case 'conversations': return <ConversationsPage />;
+    case 'delegations': return <DelegationsPage />;
+    case 'developing': return <DevelopingPage />;
+    case 'influence': return <InfluencePage />;
+    case 'new-deposit': return <F.DepositForm params={params} />;
+    case 'new-renewal': return <F.RenewalForm />;
+    case 'new-prep': return <F.PrepForm />;
+    case 'new-synergy': return <F.SynergyForm />;
+    case 'new-delegation': return <F.DelegationForm params={params} />;
+    case 'new-voice': return <F.VoicePlanForm params={params} />;
+    case 'new-concern': return <F.ConcernForm />;
     case 'new-value': return <F.ValueForm />;
     case 'edit-value': return <F.ValueForm id={params.id} />;
     case 'edit-mission': return <F.MissionForm />;

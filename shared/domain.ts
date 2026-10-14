@@ -69,9 +69,33 @@ export interface Action {
 export interface DailyNote { id: string; text: string; reason: string | null; owner: string | null; followUp: string | null; actionId: string | null; bigRockId: string | null; linkLabel: string; createdAt: string }
 export interface CalendarEntry {
   id: string; title: string; date: string; start: string; end: string; category: EntryCategory;
-  bigRockId: string | null; actionId: string | null; overlaps: boolean;
+  bigRockId: string | null; actionId: string | null; depositId: string | null; renewalId: string | null; voicePlanId: string | null; overlaps: boolean;
 }
 /** `by` is the user's display name for actor User, otherwise "Planner" or "AI mentor". */
 export interface AuditRecord { id: string; at: string; type: string; what: string; feature: string; actor: AuditActor; by: string }
 export interface MentorTurn { n: number; speaker: 'User' | 'AI mentor'; kind: TurnKind; text: string; principle: string | null; at: string }
 export interface MentorConversation { id: string; type: MentorType; context: string; at: string; decision: string | null; turns: MentorTurn[] }
+
+// ---------- Tier 3 ----------
+export const PROVIDER = ['Google Calendar', 'Microsoft Outlook'] as const; // D-001
+export type Provider = (typeof PROVIDER)[number];
+export const CONNECTION_STATUS = ['Connected', 'Needs re-authorisation', 'Error', 'Disconnected'] as const; // D-025
+export type ConnectionStatus = (typeof CONNECTION_STATUS)[number];
+export const INFLUENCE_STATUS = ['Action identified', 'Outside my influence'] as const; // D-013
+export const DIMENSION = ['Physical', 'Mental', 'Social/Emotional', 'Spiritual'] as const;
+export type Dimension = (typeof DIMENSION)[number];
+
+/** The credential (secret iCal link) is never part of this shape (US-019-AC06). */
+export interface Connection {
+  id: string; provider: Provider; account: string; calendarName: string | null; status: ConnectionStatus;
+  lastRefreshedAt: string | null; lastError: string | null; hasCredential: boolean; eventCount: number;
+}
+export interface ExternalEvent { id: string; title: string; date: string; start: string; end: string; source: Provider; overlaps: boolean; allDay: boolean }
+export interface Concern { id: string; concern: string; status: (typeof INFLUENCE_STATUS)[number]; action: string | null; recorded: string }
+export interface Deposit { id: string; personId: string; personName: string; description: string; date: string; kept: boolean; weekStart: string }
+export interface Preparation { id: string; subject: string; date: string; parties: { personId: string; personName: string; needs: string; winWin: string | null }[] }
+export interface Synergy { id: string; perspectives: string; options: string | null; outcome: string; date: string }
+export interface Delegation { id: string; ownerId: string; ownerName: string; result: string; purpose: string | null; guidelines: string | null; actionId: string | null; actionDescription: string | null; date: string }
+export interface VoicePlan { id: string; personId: string; personName: string; strengths: string | null; action: string; purpose: string | null }
+export interface Renewal { id: string; dimension: Dimension; activity: string; date: string | null; time: string | null; reflection: string | null; done: boolean; weekStart: string }
+export interface PersonSummary extends Person { roles: { id: string; name: string }[]; lastDeposit: Deposit | null; nextDeposit: Deposit | null }

@@ -6,6 +6,8 @@ import { plannerUser, today } from './context.ts';
 import * as dir from './services/direction.ts';
 import * as plan from './services/planning.ts';
 import * as cal from './services/calendar.ts';
+import * as rel from './services/relationships.ts';
+import { syncConflicts } from './calendars/conflicts.ts';
 import { addDays, monthOf, weekStartOf } from '../shared/dates.ts';
 
 const file = process.argv[2] || 'data/demo.db';
@@ -101,5 +103,44 @@ e('Ride: East Coast loop', 'Big Rock', addDays(ws, 3), '06:30', '08:30', { bigRo
 e('Ride: Mandai loop', 'Big Rock', addDays(ws, 5), '07:00', '09:30', { bigRockId: b4 });
 e('Quiet walk and values review', 'Renewal activity', addDays(ws, 6), '08:00', '09:00');
 
+// ---- Tier 3: relationships, renewal, Circle of Influence ----
+const priya = db.get<{ id: string }>(`SELECT id FROM person WHERE display_name = 'Priya Nair'`)!.id;
+const alex = db.get<{ id: string }>(`SELECT id FROM person WHERE display_name = 'Alex Tan'`)!.id;
+const daniel = db.get<{ id: string }>(`SELECT id FROM person WHERE display_name = 'Daniel Lim'`)!.id;
+const mei = db.get<{ id: string }>(`SELECT id FROM person WHERE display_name = 'Mei Lin'`)!.id;
+db.run(`UPDATE person SET relationship_note = 'Programme sponsor' WHERE id = ?`, priya);
+db.run(`UPDATE person SET relationship_note = 'Business analyst on my team' WHERE id = ?`, alex);
+db.run(`UPDATE person SET relationship_note = 'Delivery coordinator' WHERE id = ?`, daniel);
+db.run(`UPDATE person SET relationship_note = 'Partner' WHERE id = ?`, mei);
+rel.saveDeposit(db, { personId: priya, description: 'Ask about her team’s capacity concerns and just listen', date: t });
+const kept = rel.saveDeposit(db, { personId: alex, description: 'Thank Alex in front of the team for the backlog clean-up', date: ws });
+rel.setDepositKept(db, kept, true);
+rel.saveDeposit(db, { personId: mei, description: 'Dinner together, phones away', date: addDays(ws, 5) });
+rel.saveDeposit(db, { newPersonName: 'Dad', description: 'Call Dad about his hospital appointment results', date: addDays(ws, 6) });
+for (const [dimension, activity, date, time, done] of [
+  ['Physical', 'Ride: East Coast loop (45 km)', addDays(ws, 3), '06:30', false], ['Physical', 'Ride: Mandai loop (50 km)', addDays(ws, 5), '07:00', false],
+  ['Mental', 'Read Seneca, Letters 1–3', t, '19:30', false], ['Social/Emotional', 'Dinner with Mei', addDays(ws, 5), '19:00', false],
+  ['Spiritual', 'Quiet walk and values review', addDays(ws, 6), '08:00', false], ['Mental', 'Agent-workflow course, module 2', ws, '20:00', true]
+] as const) { const id = rel.saveRenewal(db, { dimension, activity, date, time, weekStart: ws }); if (done) rel.setRenewalDone(db, id, true); }
+rel.saveConcern(db, { concern: 'Vendor calendar API may limit how often we can read events', inInfluence: 'yes', action: 'Ask the vendor for the limits in writing; design for refresh-on-open' });
+rel.saveConcern(db, { concern: 'Next year’s budget may be cut', inInfluence: 'no' });
+rel.saveConcern(db, { concern: 'Alex seems unsure about leading estimation', inInfluence: 'yes', action: 'Ask Alex what support would help, in the 1:1' });
+rel.savePreparation(db, { subject: 'Q4 roadmap trade-offs with Priya', personId: priya, needs: 'What her sponsors expect by December, and what she can give up', winWin: 'A smaller pilot that still proves value' });
+rel.saveSynergy(db, { perspectives: 'Developers want story points; Daniel wants hours for billing', options: 'Estimate in points, report a calibrated hours range per sprint', outcome: 'Points for planning, hours range for reporting, reviewed after two sprints' });
+rel.saveDelegation(db, { ownerId: daniel, result: 'September timesheets complete and submitted', purpose: 'Billing closes on the 20th', guidelines: 'Chase by Friday; flag gaps to me', actionId: t6 });
+rel.saveDelegation(db, { ownerId: alex, result: 'Pilot user guide outline agreed with two pilot users', purpose: 'Pilot users can start without training', guidelines: 'Use real tasks; keep it under 10 pages' });
+rel.saveVoicePlan(db, { personId: alex, strengths: 'Patient with stakeholders; spots gaps in requirements', action: 'Let Alex lead the next estimation session; I only ask questions', purpose: 'A team that estimates well without me' });
+
+// ---- Demo external calendars: copies only, no real secret link (so they are never retrieved) ----
+const google = db.insert('external_calendar_connection', { provider: 'Google Calendar', account_identifier: 'bernard.sample@example.com', calendar_name: 'Work', connection_status: 'Connected', last_refreshed_at: db.stamp() }, 'Planner');
+const outlook = db.insert('external_calendar_connection', { provider: 'Microsoft Outlook', account_identifier: 'bernard.sample@example.org', calendar_name: 'Calendar', connection_status: 'Needs re-authorisation', last_refreshed_at: new Date(Date.now() - 20 * 3600_000).toISOString(), last_error: 'The calendar link was refused. It may have been reset; copy the secret address again.' }, 'Planner');
+const ext = (conn: string, ref: string, title: string, date: string, s: string, e: string, endDate = date) =>
+  db.insert('external_calendar_event', { connection_id: conn, provider_event_reference: ref, title, start_at: `${date}T${s}`, end_at: `${endDate}T${e}`, retrieved_at: db.stamp(), is_current: 1 }, 'Planner');
+for (let i = 0; i < 5; i++) ext(google, `standup#${i}`, 'Team stand-up', addDays(ws, i), '15:00', '15:30');
+ext(outlook, 'vendor-sync', 'Vendor sync', t, '09:30', '10:00');
+ext(outlook, 'steerco', 'Steering committee', addDays(ws, 3), '10:00', '12:00');
+ext(outlook, 'leave', 'Half-day leave', addDays(ws, 4), '14:00', '18:00');
+ext(google, 'offsite', 'Team offsite', addDays(ws, 9), '00:00', '00:00', addDays(ws, 10));
+syncConflicts(db, addDays(ws, -7), addDays(ws, 14));
 db.close();
 console.log(`[my-compass] demo data written to ${file} (today = ${t}, week of ${ws}). Run: npm run dev:demo`);

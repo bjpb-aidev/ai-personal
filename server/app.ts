@@ -8,9 +8,17 @@ import * as cal from './services/calendar.ts';
 import { listAudit } from './services/audit.ts';
 import * as mentor from './mentor/service.ts';
 import type { MentorProvider } from './mentor/provider.ts';
-import { monthOf, weekStartOf } from '../shared/dates.ts';
+import * as rel from './services/relationships.ts';
+import * as ext from './calendars/service.ts';
+import { fetchFeed } from './calendars/ics.ts';
+import type { Fetcher } from './calendars/ics.ts';
+import { openConflictCount } from './calendars/conflicts.ts';
+import { addDays, monthOf, weekStartOf } from '../shared/dates.ts';
 
-export function createApp(db: Db, provider: MentorProvider) {
+export function createApp(db: Db, provider: MentorProvider, opts: { fetcher?: Fetcher } = {}) {
+  const fetcher = opts.fetcher ?? fetchFeed;
+  /** Async route: resolves to JSON, errors go to the error handler. */
+  const handleAsync = (fn: (req: express.Request) => Promise<unknown>) => (req: express.Request, res: express.Response, next: express.NextFunction) => { fn(req).then(out => res.json(out ?? { ok: true }), next); };
   const app = express();
   app.use(express.json({ limit: '200kb' }));
   const r = express.Router();
@@ -43,12 +51,12 @@ export function createApp(db: Db, provider: MentorProvider) {
   // M2 — Planning
   r.get('/months/:month', handle(req => plan.getMonth(db, p(req.params.month))));
   r.post('/monthly-items', handle(req => ({ id: plan.saveMonthlyItem(db, req.body) })));
-  r.get('/weeks/:start', handle(req => plan.getWeek(db, p(req.params.start))));
+  r.get('/weeks/:start', handle(req => { const ws = p(req.params.start); return { ...plan.getWeek(db, ws), deposits: rel.depositsBetween(db, ws, addDays(ws, 6)), renewal: rel.renewalForWeek(db, ws) }; }));
   r.put('/weeks/:start/focus', handle(req => ({ id: plan.saveWeekFocus(db, p(req.params.start), req.body) })));
   r.post('/weeks/:start/confirm', handle(req => plan.confirmWeek(db, p(req.params.start))));
   r.post('/big-rocks', handle(req => ({ id: plan.saveBigRock(db, req.body) })));
   r.patch('/big-rocks/:id', handle(req => plan.updateBigRock(db, p(req.params.id), req.body)));
-  r.get('/days/:date', handle(req => plan.getDay(db, p(req.params.date))));
+  r.get('/days/:date', handle(req => { const d = p(req.params.date); return { ...plan.getDay(db, d), deposits: rel.depositsBetween(db, d, d), renewal: rel.renewalOn(db, d) }; }));
   r.put('/days/:date/outcome', handle(req => ({ id: plan.saveOutcome(db, p(req.params.date), req.body) })));
   r.post('/days/:date/pull/:id', handle(req => plan.pullIntoDay(db, p(req.params.id), p(req.params.date))));
   r.get('/actions/:id', handle(req => plan.getAction(db, p(req.params.id))));
@@ -60,7 +68,35 @@ export function createApp(db: Db, provider: MentorProvider) {
 
   // M3 — Native calendar
   r.get('/calendar', handle(req => cal.listEntries(db, p(req.query.from), p(req.query.to))));
+  r.get('/calendar/external', handle(req => ext.listExternal(db, p(req.query.from), p(req.query.to))));
+  r.get('/calendar/conflicts', handle(() => ({ open: openConflictCount(db) })));
+  r.post('/calendar/retrieve', handleAsync(req => ext.retrieve(db, fetcher, { force: !!req.body?.force })));
   r.get('/calendar/:id', handle(req => cal.getEntry(db, p(req.params.id))));
+
+  // External calendar connections (read-only, secret iCal links)
+  r.get('/connections', handle(() => ext.listConnections(db)));
+  r.post('/connections/test', handleAsync(req => ext.testConnection(db, fetcher, req.body, req.body?.id || undefined)));
+  r.post('/connections', handleAsync(req => ext.saveConnection(db, fetcher, req.body)));
+  r.put('/connections/:id', handleAsync(req => ext.saveConnection(db, fetcher, req.body, p(req.params.id))));
+  r.post('/connections/:id/disconnect', handle(req => ext.disconnect(db, p(req.params.id))));
+
+  // F12 and M4 relationships, F27 renewal
+  r.get('/concerns', handle(() => rel.listConcerns(db)));
+  r.post('/concerns', handle(req => ({ id: rel.saveConcern(db, req.body) })));
+  r.get('/people/summary', handle(() => rel.listPeopleSummary(db, today(db))));
+  r.get('/people/:id', handle(req => rel.getPerson(db, p(req.params.id), today(db))));
+  r.post('/deposits', handle(req => ({ id: rel.saveDeposit(db, req.body) })));
+  r.post('/deposits/:id/kept', handle(req => rel.setDepositKept(db, p(req.params.id), !!req.body.kept)));
+  r.get('/preparations', handle(() => rel.listPreparations(db)));
+  r.post('/preparations', handle(req => ({ id: rel.savePreparation(db, req.body) })));
+  r.get('/synergy', handle(() => rel.listSynergy(db)));
+  r.post('/synergy', handle(req => ({ id: rel.saveSynergy(db, req.body) })));
+  r.get('/delegations', handle(() => rel.listDelegations(db)));
+  r.post('/delegations', handle(req => ({ id: rel.saveDelegation(db, req.body) })));
+  r.get('/voice-plans', handle(() => rel.listVoicePlans(db)));
+  r.post('/voice-plans', handle(req => ({ id: rel.saveVoicePlan(db, req.body) })));
+  r.post('/renewal', handle(req => ({ id: rel.saveRenewal(db, req.body) })));
+  r.post('/renewal/:id/done', handle(req => rel.setRenewalDone(db, p(req.params.id), !!req.body.done)));
   r.post('/calendar', handle(req => cal.createEntry(db, req.body)));
   r.put('/calendar/:id', handle(req => cal.updateEntry(db, p(req.params.id), req.body)));
 

@@ -1,15 +1,15 @@
 // SCR-002 Week plan (Weekly Compass): focus, constraints and mission, Big Rocks with protected time, confirm the plan.
 import { useState } from 'react';
 import { Ic } from '../ui/icons.tsx';
-import { Card, DataTable, Dash, EmptyState, ErrorState, PageHeader, Skeleton, Status } from '../ui/components.tsx';
+import { Avatar, Card, DataTable, Dash, EmptyState, ErrorState, PageHeader, Pill, Skeleton, Status } from '../ui/components.tsx';
 import { useToast } from '../ui/feedback.tsx';
 import { SubmitButton } from '../ui/form.tsx';
 import { api } from '../lib/api.ts';
-import { useMe, useRefresh, useWeek } from '../lib/queries.ts';
+import { useMe, useRefresh, useRetrieveOnOpen, useWeek } from '../lib/queries.ts';
 import { href } from '../lib/router.tsx';
-import { BIG_ROCK_STATUS } from '../../shared/domain.ts';
+import { BIG_ROCK_STATUS, DIMENSION } from '../../shared/domain.ts';
 import type { BigRock } from '../../shared/domain.ts';
-import { weekRange } from '../../shared/dates.ts';
+import { shortDate, weekRange } from '../../shared/dates.ts';
 
 export function WeekPage() {
   const me = useMe();
@@ -18,15 +18,23 @@ export function WeekPage() {
   const refresh = useRefresh();
   const { toast } = useToast();
   const [saving, setSaving] = useState(false);
+  useRetrieveOnOpen(); // weekly planning starts here (D-014)
 
   if (me.isLoading || week.isLoading) return <Skeleton />;
   if (!week.data || !ws) return <ErrorState what="this week’s plan" retry={() => week.refetch()} />;
-  const { plan, bigRocks, mission, lastWeekChanges } = week.data;
+  const { plan, bigRocks, mission, lastWeekChanges, deposits, renewal } = week.data;
 
   async function confirm() {
     setSaving(true);
     try { await api.post(`/weeks/${ws}/confirm`); await refresh(); toast('Weekly plan confirmed.'); }
     catch { toast('Couldn’t confirm the plan.', 'error'); } finally { setSaving(false); }
+  }
+  async function tick(kind: 'deposit' | 'renewal', id: string, on: boolean) {
+    try {
+      await api.post(kind === 'deposit' ? `/deposits/${id}/kept` : `/renewal/${id}/done`, kind === 'deposit' ? { kept: on } : { done: on });
+      await refresh();
+      toast(on ? (kind === 'deposit' ? 'Deposit marked as made.' : 'Renewal marked as done.') : 'Marked as not done.');
+    } catch { toast('Couldn’t save that.', 'error'); }
   }
   async function setStatus(b: BigRock, status: string) {
     try { await api.patch(`/big-rocks/${b.id}`, { status }); await refresh(); toast(`“${b.title}” set to ${status}.`); }
@@ -76,6 +84,19 @@ export function WeekPage() {
         <p className="meta">Mentor suggestions to decline, defer or delegate arrive in a later release.</p>
         <div className="actions">{plan.status === 'Confirmed' ? <span className="meta"><Ic name="check" size="sm" /> Confirmed</span>
           : <SubmitButton saving={saving} type="button" onClick={confirm}>Confirm weekly plan</SubmitButton>}</div>
+      </Card>
+      <Card title="Emotional Bank Account" icon="heart" actions={<a className="btn btn-ghost sm" href="#new-deposit"><Ic name="plus" size="sm" /> Plan</a>} raw>
+        {!deposits.length ? <EmptyState icon="heart" emptyTitle="No deposits planned" emptyLine="Pick a relationship that needs attention this week." add={['Plan deposit', '#new-deposit']} />
+          : <ul className="list">{deposits.map(d => <li key={d.id}><Avatar name={d.personName} />
+            <span className="grow"><a href={href('person', { id: d.personId })}><strong>{d.personName}</strong></a><span>{d.description}</span><span className="meta">{shortDate(d.date)}</span></span>
+            <label className="check"><input type="checkbox" checked={d.kept} onChange={e => tick('deposit', d.id, e.target.checked)} /><span className="sr">Deposit for {d.personName} made</span>{d.kept ? <Pill kind="success">Kept</Pill> : <Pill>Planned</Pill>}</label></li>)}</ul>}
+      </Card>
+      <Card title="Sharpen the Saw" icon="sprout" actions={<a className="btn btn-ghost sm" href="#new-renewal"><Ic name="plus" size="sm" /> Plan</a>}>
+        {DIMENSION.map(dm => { const items = renewal.filter(r => r.dimension === dm); return <div key={dm}><div className="eyebrow">{dm}</div>
+          {items.length ? items.map(r => <label key={r.id} className="check" style={{ display: 'flex', padding: '4px 0' }}>
+            <input type="checkbox" checked={r.done} onChange={e => tick('renewal', r.id, e.target.checked)} />
+            <span style={{ flex: 1, minWidth: 0 }}>{r.activity}<span className="meta" style={{ display: 'block' }}>{r.date ? `${shortDate(r.date)}${r.time ? ', ' + r.time : ''}` : 'This week'}</span></span></label>)
+            : <span className="meta">Nothing planned — consider one activity</span>}</div>; })}
       </Card>
     </div></div>
   </>;
