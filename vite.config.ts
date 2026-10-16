@@ -13,6 +13,8 @@ export default defineConfig({
   test: {
     include: ['tests/**/*.test.ts'],
     environment: 'node',
+    // Tests pin the planner's name and time zone; the app itself takes them from the computer.
+    env: { PLANNER_NAME: 'Bernard', PLANNER_TIME_ZONE: 'Asia/Singapore' },
     pool: 'forks'
   }
 } as Parameters<typeof defineConfig>[0]);

@@ -17,6 +17,12 @@ const NAV: { cluster: string; items: { r: string; label: string; icon: IconName 
   { cluster: 'System Administration', items: [{ r: 'connections', label: 'Calendar Connections', icon: 'link' }] }
 ];
 
+/** "Bernard B" → "BB"; a single word gives its first two letters ("Planner" → "PL"). */
+const initials = (name: string) => {
+  const words = name.split(/[\s._-]+/).filter(Boolean);
+  return (words.length > 1 ? words.slice(0, 2).map(w => w[0]).join('') : (words[0] ?? '').slice(0, 2)).toUpperCase();
+};
+
 type Theme = 'system' | 'dark' | 'light';
 function applyTheme(t: Theme) {
   if (t === 'system') document.documentElement.removeAttribute('data-theme');
@@ -65,7 +71,7 @@ export function Shell({ active, children }: { active: 'today' | 'audit' | 'conne
         <div className="app-name">My Compass</div>
         <button className="icon-btn" aria-label="Notifications, none unread" aria-haspopup="true" aria-expanded={pop === 'bell'} onClick={() => setPop(p => p === 'bell' ? null : 'bell')}><Ic name="bell" /></button>
         <button className="icon-btn" aria-label="Profile menu" aria-haspopup="true" aria-expanded={pop === 'profile'} onClick={() => setPop(p => p === 'profile' ? null : 'profile')}>
-          <span className="avatar">{name.slice(0, 2).toUpperCase() || '··'}</span></button>
+          <span className="avatar">{initials(name) || '··'}</span></button>
         {pop === 'bell' && <div className="popover" role="dialog" aria-label="Notifications"><p className="meta" style={{ padding: 8 }}>No notifications.</p></div>}
         {pop === 'profile' && <div className="popover" role="dialog" aria-label="Profile menu">
           <div style={{ padding: 8 }}><strong>{name}</strong><div className="meta">{me.data?.timeZone} · single user</div></div>

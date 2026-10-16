@@ -33,6 +33,25 @@ npm run dev:demo
 
 Settings live in `.env` (copy `.env.example`). All are optional.
 
+## Windows installer
+
+```bash
+npm run package
+```
+
+This builds `release/My-Compass-Setup-<version>.exe`. It needs Inno Setup (`winget install JRSoftware.InnoSetup`); without it, you get only the portable folder in `build/package`.
+
+The installer:
+- installs for the current user without administrator rights;
+- adds Start menu shortcuts and, optionally, a desktop shortcut;
+- runs without Node.js on the target PC (`My Compass.exe` is a Node single-executable app).
+
+Opening My Compass starts it on this computer and opens it in the browser. Opening it while it's already running just reopens the browser. Keep its window open while you use it.
+
+Data is stored in `%LOCALAPPDATA%\My Compass` (`my-compass.db`, `credential.key`). Uninstalling keeps this folder. Optional settings go in `%LOCALAPPDATA%\My Compass\.env`.
+
+The installer isn't code-signed, so Windows SmartScreen may show a warning the first time it's run. Choose **More info** › **Run anyway**.
+
 ## What's built
 
 | Story | Scope |

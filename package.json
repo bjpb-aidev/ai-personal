@@ -1,6 +1,6 @@
 {
   "name": "my-compass",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "private": true,
   "description": "My Compass - AI Daily Planner (personal planning with Covey and Stoic principles)",
   "type": "module",
@@ -16,7 +16,8 @@
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "test": "vitest run",
     "dev:demo": "concurrently -k -n api,web -c green,cyan \"tsx watch --clear-screen=false server/index.ts --db data/demo.db\" \"vite\"",
-    "seed:demo": "tsx server/seed.ts data/demo.db"
+    "seed:demo": "tsx server/seed.ts data/demo.db",
+    "package": "node scripts/package.mjs"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^0.133.0",
@@ -34,6 +35,8 @@
     "@types/supertest": "^7.2.1",
     "@vitejs/plugin-react": "^4.7.0",
     "concurrently": "^10.0.6",
+    "esbuild": "^0.28.2",
+    "postject": "^1.0.0-alpha.6",
     "supertest": "^7.3.1",
     "tsx": "^4.23.15",
     "typescript": "^7.0.2",
