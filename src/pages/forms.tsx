@@ -6,8 +6,9 @@ import type { FieldProps } from '../ui/form.tsx';
 import { ErrorState, PageHeader, Skeleton } from '../ui/components.tsx';
 import { useToast } from '../ui/feedback.tsx';
 import { api } from '../lib/api.ts';
-import { useAction, useDay, useEntry, useGoal, useMe, useMission, usePeople, useRefresh, useRoles, useValues, useVoice, useVoicePlans, useWeek, useGoals } from '../lib/queries.ts';
-import type { Me } from '../lib/queries.ts';
+import { useAction, useDay, useEntry, useGoal, useMission, usePeople, useRefresh, useRoles, useValues, useVoice, useVoicePlans, useWeek, useGoals } from '../lib/queries.ts';
+import { usePlanMe } from '../lib/viewdate.tsx';
+import type { PlanMe as Me } from '../lib/viewdate.tsx';
 import { href, useRouter } from '../lib/router.tsx';
 import { askMentor } from '../mentor/Companion.tsx';
 import { DIMENSION, ENTRY_CATEGORY, MONTHLY_ITEM_TYPE, QUADRANT } from '../../shared/domain.ts';
@@ -150,7 +151,7 @@ function GoalFormInner({ id, roles, initial, status }: { id?: string; roles: [st
 
 // ---------- SCR-031 New monthly item ----------
 export function MonthlyItemForm() {
-  const me = useMe(), roles = useRoles();
+  const me = usePlanMe(), roles = useRoles();
   return <Loaded qs={[me, roles]} what="the month">{() => <MonthlyItemInner me={me.data!} roles={roles.data!.filter(r => r.isActive).map(r => [r.id, r.name] as [string, string])} />}</Loaded>;
 }
 function MonthlyItemInner({ me, roles }: { me: Me; roles: [string, string][] }) {
@@ -169,7 +170,7 @@ function MonthlyItemInner({ me, roles }: { me: Me; roles: [string, string][] }) 
 
 // ---------- SCR-028 Edit weekly focus ----------
 export function WeekFocusForm() {
-  const me = useMe(); const week = useWeek(me.data?.weekStart);
+  const me = usePlanMe(); const week = useWeek(me.data?.weekStart);
   return <Loaded qs={[me, week]} what="this week">{() => <WeekFocusInner ws={me.data!.weekStart} mission={week.data!.mission}
     initial={{ focus: week.data!.plan.focus ?? '', constraints: week.data!.plan.constraints ?? '' }} />}</Loaded>;
 }
@@ -185,7 +186,7 @@ function WeekFocusInner({ ws, mission, initial }: { ws: string; mission: string 
 
 // ---------- SCR-027 New Big Rock ----------
 export function BigRockForm() {
-  const me = useMe(), roles = useRoles(), goals = useGoals();
+  const me = usePlanMe(), roles = useRoles(), goals = useGoals();
   return <Loaded qs={[me, roles, goals]} what="your roles and goals">{() => <BigRockInner ws={me.data!.weekStart}
     roles={roles.data!.filter(r => r.isActive).map(r => [r.id, r.name] as [string, string])}
     goals={goals.data!.filter(g => g.status === 'Active').map(g => [g.id, `${g.outcome} (${g.roleName})`] as [string, string])} />}</Loaded>;
@@ -208,7 +209,7 @@ function BigRockInner({ ws, roles, goals }: { ws: string; roles: [string, string
 
 // ---------- SCR-024 Edit main outcome ----------
 export function OutcomeForm() {
-  const me = useMe(); const day = useDay(me.data?.today);
+  const me = usePlanMe(); const day = useDay(me.data?.today);
   return <Loaded qs={[me, day]} what="today’s plan">{() => <OutcomeInner date={me.data!.today}
     rocks={day.data!.bigRocks.map(b => [b.id, b.title] as [string, string])} initial={{ outcome: day.data!.plan.outcome ?? '', bigRockId: day.data!.plan.bigRockId ?? '' }} />}</Loaded>;
 }
@@ -224,7 +225,7 @@ function OutcomeInner({ date, rocks, initial }: { date: string; rocks: [string, 
 
 // ---------- SCR-023 New task / Organise a task ----------
 export function TaskForm({ id, list }: { id?: string; list?: string }) {
-  const me = useMe(); const day = useDay(me.data?.today); const action = useAction(id);
+  const me = usePlanMe(); const day = useDay(me.data?.today); const action = useAction(id);
   return <Loaded qs={id ? [me, day, action] : [me, day]} what="the task">{() => {
     const a = action.data;
     const planFor = a ? (a.dailyPlanDate ? 'day' : 'month') : list === 'month' || !day.data!.plan.id ? 'month' : 'day';
@@ -265,7 +266,7 @@ function TaskInner({ me, id, hasDayPlan, nextSeq, rocks, initial }: { me: Me; id
 
 // ---------- SCR-025 New note ----------
 export function NoteForm() {
-  const me = useMe(); const day = useDay(me.data?.today);
+  const me = usePlanMe(); const day = useDay(me.data?.today);
   return <Loaded qs={[me, day]} what="today’s plan">{() => {
     const links = [...day.data!.tasks.map(t => [`action:${t.id}`, `Task: ${t.description}`] as [string, string]), ...day.data!.bigRocks.map(b => [`bigrock:${b.id}`, `Big Rock: ${b.title}`] as [string, string])];
     return <NoteInner date={me.data!.today} links={links} />;
@@ -287,7 +288,7 @@ function NoteInner({ date, links }: { date: string; links: [string, string][] })
 
 // ---------- SCR-032 / SCR-043 New and edit calendar entry ----------
 export function EntryForm({ id, params }: { id?: string; params: Record<string, string> }) {
-  const me = useMe(); const day = useDay(me.data?.today); const entry = useEntry(id); const action = useAction(params.task);
+  const me = usePlanMe(); const day = useDay(me.data?.today); const entry = useEntry(id); const action = useAction(params.task);
   const week = useWeek(me.data?.weekStart); const voice = useVoicePlans();
   return <Loaded qs={[me, day, week, voice, ...(id ? [entry] : []), ...(params.task ? [action] : [])]} what="the calendar entry">{() => {
     const e = entry.data, a = action.data;
@@ -364,7 +365,7 @@ function useDoneWithSchedule() {
 
 // ---------- SCR-029 Plan deposit ----------
 export function DepositForm({ params }: { params: Record<string, string> }) {
-  const me = useMe(), people = usePeople();
+  const me = usePlanMe(), people = usePeople();
   return <Loaded qs={[me, people]} what="your people">{() => <DepositInner today={me.data!.today} people={people.data!.map(p => [p.id, p.name] as [string, string])} person={params.person ?? ''} />}</Loaded>;
 }
 function DepositInner({ today, people, person }: { today: string; people: [string, string][]; person: string }) {
@@ -385,7 +386,7 @@ function DepositInner({ today, people, person }: { today: string; people: [strin
 
 // ---------- SCR-030 Plan renewal ----------
 export function RenewalForm() {
-  const me = useMe();
+  const me = usePlanMe();
   return <Loaded qs={[me]} what="this week">{() => <RenewalInner me={me.data!} />}</Loaded>;
 }
 function RenewalInner({ me }: { me: Me }) {
@@ -440,7 +441,7 @@ export function SynergyForm() {
 
 // ---------- SCR-040 New delegation ----------
 export function DelegationForm({ params }: { params: Record<string, string> }) {
-  const me = useMe(), people = usePeople(), day = useDay(me.data?.today);
+  const me = usePlanMe(), people = usePeople(), day = useDay(me.data?.today);
   return <Loaded qs={[me, people, day]} what="your people and tasks">{() => <DelegationInner owner={params.owner ?? ''} task={params.task ?? ''} adjustment={params.adjustment ?? ''}
     people={people.data!.map(p => [p.id, p.name] as [string, string])}
     tasks={day.data!.tasks.filter(t => t.status !== 'Completed' && t.status !== 'Removed').map(t => [t.id, t.description] as [string, string])} />}</Loaded>;

@@ -5,7 +5,8 @@ import { Card, Dash, EmptyState, ErrorState, PageHeader, Pill, Skeleton, Status 
 import { useToast } from '../ui/feedback.tsx';
 import { FormPage, Radios, TextArea, useForm } from '../ui/form.tsx';
 import { api } from '../lib/api.ts';
-import { useGoal, useMe, useRefresh } from '../lib/queries.ts';
+import { useGoal, useRefresh } from '../lib/queries.ts';
+import { usePlanMe } from '../lib/viewdate.tsx';
 import { href, useRouter } from '../lib/router.tsx';
 import type { Action } from '../../shared/domain.ts';
 import { addMonths, longDate, monthLabel, shortDate, weekRange } from '../../shared/dates.ts';
@@ -21,7 +22,7 @@ const Loading = ({ q, what }: { q: { isLoading: boolean; isError: boolean; refet
 // ---------- SCR-016 Daily review ----------
 interface DailyReviewData { date: string; plan: { outcome: string } | null; completed: number; total: number; open: Action[]; review: { comparison: string; lesson: string | null } | null }
 export function DailyReviewPage() {
-  const me = useMe();
+  const me = usePlanMe();
   const q = useQuery<DailyReviewData>({ queryKey: ['review', 'day', me.data?.today], queryFn: () => api.get(`/days/${me.data!.today}/review`), enabled: !!me.data });
   if (!q.data) return <Loading q={me.isLoading ? me : q} what="today’s review" />;
   if (!q.data.plan) return <><PageHeader eyebrow="Daily review" title={longDate(q.data.date)} />
@@ -56,7 +57,7 @@ function DailyReviewForm({ d }: { d: DailyReviewData }) {
 // ---------- SCR-017 Weekly review ----------
 interface WeeklyReviewData { weekStart: string; bigRocks: { id: string; title: string; status: string; roleName: string }[]; deposits: { kept: number; total: number }; renewal: { done: number; total: number }; review: { advanced: string; obstacles: string | null; changes: string | null } | null }
 export function WeeklyReviewPage() {
-  const me = useMe();
+  const me = usePlanMe();
   const q = useQuery<WeeklyReviewData>({ queryKey: ['review', 'week', me.data?.weekStart], queryFn: () => api.get(`/weeks/${me.data!.weekStart}/review`), enabled: !!me.data });
   if (!q.data) return <Loading q={me.isLoading ? me : q} what="this week’s review" />;
   return <WeeklyReviewForm d={q.data} />;
@@ -82,7 +83,7 @@ function WeeklyReviewForm({ d }: { d: WeeklyReviewData }) {
 // ---------- SCR-018 Monthly reflection ----------
 interface MonthlyData { month: string; label: string; outcomes: { description: string; role: string | null }[]; deposits: { kept: number; total: number }; renewal: { done: number; total: number }; bigRocks: { completed: number; total: number }; reflection: { reflection: string | null; adjustments: string } | null }
 export function MonthlyReflectionPage() {
-  const me = useMe();
+  const me = usePlanMe();
   const q = useQuery<MonthlyData>({ queryKey: ['review', 'month', me.data?.month], queryFn: () => api.get(`/months/${me.data!.month}/reflection`), enabled: !!me.data });
   if (!q.data) return <Loading q={me.isLoading ? me : q} what="this month’s reflection" />;
   return <MonthlyForm d={q.data} />;

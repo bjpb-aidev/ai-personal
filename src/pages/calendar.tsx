@@ -7,7 +7,8 @@ import { Ic } from '../ui/icons.tsx';
 import { Card, ErrorState, PageHeader, Pill, Skeleton } from '../ui/components.tsx';
 import { useToast } from '../ui/feedback.tsx';
 import { api } from '../lib/api.ts';
-import { useCalendar, useExternal, useMe, useRefresh, useRetrieveOnOpen } from '../lib/queries.ts';
+import { useCalendar, useExternal, useRefresh, useRetrieveOnOpen } from '../lib/queries.ts';
+import { usePlanMe } from '../lib/viewdate.tsx';
 import { Freshness, srcShort } from './external.tsx';
 import { href, useRouter } from '../lib/router.tsx';
 import type { CalendarEntry, ExternalEvent } from '../../shared/domain.ts';
@@ -37,7 +38,7 @@ function lanes(day: { id: string; start: string; end: string }[]) {
 interface Drag { el: HTMLElement; e: CalendarEntry; resize: boolean; x0: number; y0: number; left0: number; colW: number; day0: number; day: number; s: number; en: number; moved: boolean }
 
 export function CalendarPage() {
-  const me = useMe();
+  const me = usePlanMe();
   const ws = me.data?.weekStart;
   const days = ws ? Array.from({ length: 7 }, (_, i) => addDays(ws, i)) : [];
   const cal = useCalendar(ws, ws ? addDays(ws, 6) : undefined);
@@ -151,7 +152,7 @@ export function CalendarPage() {
         <div className="week" aria-label={`Week of ${weekRange(ws)}`} onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={onPointerUp}
           onPointerCancel={() => { drag.current = null; refresh(); }}>
           <div className="dh" aria-hidden="true" />
-          {days.map(d => <div key={d} className={`dh ${d === me.data?.today ? 'today' : ''}`}>{DAYS[new Date(d + 'T00:00:00').getDay()]} {Number(d.slice(8))}{d === me.data?.today ? ' · Today' : ''}
+          {days.map(d => <div key={d} className={`dh ${d === me.data?.realToday ? 'today' : ''}`}>{DAYS[new Date(d + 'T00:00:00').getDay()]} {Number(d.slice(8))}{d === me.data?.realToday ? ' · Today' : ''}
             {allDay.filter(e => e.date <= d && d < addDays(e.date, 1)).map(e => <span key={e.id} className="chip" style={{ display: 'flex', marginTop: 4, fontWeight: 500 }} title={`${e.source} · read-only`}>{e.title} · {srcShort(e.source)}</span>)}</div>)}
           <div className="hours" style={{ height: ((END - START) / 60) * H }}>{Array.from({ length: (END - START) / 60 }, (_, i) =>
             <span key={i} style={{ top: i * H }}>{String(6 + i).padStart(2, '0')}:00</span>)}</div>

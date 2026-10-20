@@ -462,3 +462,48 @@ fieldset.field { border: 0; padding: 0; margin: 0; }
 #root { height: 100%; }
 .tl .txt.struck .task-ask span { text-decoration: line-through; color: var(--color-text-muted); }
 .tbl-wrap, .week-wrap { position: relative; }
+
+/* Planner gaps: date controls, mini calendars, tracker, handwritten page, month grid */
+.running-head .datenav { font: 600 var(--text-xs)/1 var(--font-body); }
+.datenav .dn-label { min-width: 0; }
+.minicals { display: flex; gap: 16px; flex-wrap: wrap; }
+.minical { border-collapse: collapse; font-size: var(--text-micro); width: auto; }
+.minical caption { font: 700 var(--text-micro)/1.6 var(--font-body); letter-spacing: .06em; text-transform: uppercase; color: var(--color-text-muted); text-align: left; }
+.minical th { padding: 1px 3px; font-size: var(--text-micro); letter-spacing: 0; border: 0; text-align: center; }
+.minical td { padding: 0; border: 0; text-align: center; }
+.minical tbody tr:hover td { background: none; }
+.mc-day { all: unset; cursor: pointer; display: inline-block; width: 22px; height: 20px; line-height: 20px; border-radius: 4px; font-variant-numeric: tabular-nums; }
+.mc-day:hover { background: var(--surface-hover); }
+.mc-day:focus-visible { outline: 2px solid var(--color-primary); outline-offset: 1px; }
+.mc-day.today { color: var(--color-primary); font-weight: 700; }
+.mc-day.sel { background: var(--color-primary); color: var(--color-primary-contrast); }
+.mc-out { display: inline-block; width: 22px; color: var(--color-text-muted); opacity: .45; }
+@media (pointer: coarse) { .mc-day { width: 32px; height: 32px; line-height: 32px; } }
+.tracker-rows { display: flex; flex-direction: column; gap: 6px; }
+.tracker-row { display: flex; justify-content: space-between; align-items: center; gap: 8px; min-height: 30px; }
+.tracker-row label { font-size: var(--text-small); }
+.mini-input { width: 96px; height: 28px; border: 1px solid var(--card-border-strong); border-radius: 6px; background: var(--color-surface); color: var(--color-text); padding: 0 6px; font: inherit; }
+.tracker-row.invalid .mini-input { border-color: var(--color-danger); }
+.ink-tools { gap: 8px 10px; }
+.ink-swatches { display: inline-flex; gap: 6px; }
+.ink-swatch { width: 24px; height: 24px; border-radius: 50%; border: 2px solid var(--color-surface); box-shadow: 0 0 0 1px var(--card-border-strong); cursor: pointer; }
+.ink-swatch[aria-pressed="true"] { box-shadow: 0 0 0 2px var(--color-primary); }
+.ink-wrap { padding: 12px; background: var(--color-bg-page); }
+.ink-canvas { display: block; background: var(--color-surface); border-radius: 4px; box-shadow: var(--shadow-md); touch-action: none; cursor: crosshair; }
+.ink-canvas.eraser { cursor: cell; }
+.month-grid-wrap { overflow-x: auto; }
+.month-grid { display: flex; flex-direction: column; min-width: 640px; }
+.mg-row { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); }
+.mg-h { padding: 6px 8px; font: 600 var(--text-micro)/1.4 var(--font-body); letter-spacing: .08em; text-transform: uppercase; color: var(--color-text-muted); border-bottom: 1px solid var(--divider); }
+.mg-cell { min-height: 96px; border-right: 1px solid var(--divider); border-bottom: 1px solid var(--divider); padding: 4px; display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.mg-cell:nth-child(7n) { border-right: 0; }
+.mg-cell.out { background: var(--surface-hover); opacity: .6; }
+.mg-cell.today .mg-num { background: var(--color-primary); color: var(--color-primary-contrast); }
+.mg-cell.sel { box-shadow: inset 0 0 0 2px var(--color-primary); }
+.mg-day { all: unset; cursor: pointer; display: flex; justify-content: space-between; align-items: center; border-radius: 4px; }
+.mg-day:focus-visible { outline: 2px solid var(--color-primary); outline-offset: 1px; }
+.mg-num { font: 700 var(--text-small)/1 var(--font-heading); min-width: 22px; height: 22px; display: inline-flex; align-items: center; justify-content: center; border-radius: 50%; }
+.mg-marks { display: inline-flex; gap: 2px; color: var(--color-text-muted); }
+.mg-item { display: block; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 500; border-radius: 4px; }
+@media (max-width: 640px) { .running-head > span:first-child { display: none; } .running-head .rh-right { gap: 6px; width: 100%; justify-content: space-between; } .datenav #dn-jump, .datenav label[for=dn-jump] { display: none; } .datenav .dn-label { padding: 0 2px; } }
+@media (max-width: 640px) { .minicals .minical + .minical { display: none; } }

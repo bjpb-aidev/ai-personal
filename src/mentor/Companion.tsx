@@ -8,7 +8,8 @@ import { SuggestionCardView, usePending } from './suggestions.tsx';
 import { useToast } from '../ui/feedback.tsx';
 import { SubmitButton } from '../ui/form.tsx';
 import { api, ApiError } from '../lib/api.ts';
-import { useConversation, useDay, useFreeSlot, useMe, useMonth, usePeopleSummary, useRecentConversations, useRefresh, useWeek } from '../lib/queries.ts';
+import { useConversation, useDay, useFreeSlot, useMonth, usePeopleSummary, useRecentConversations, useRefresh, useWeek } from '../lib/queries.ts';
+import { usePlanMe } from '../lib/viewdate.tsx';
 import { href } from '../lib/router.tsx';
 import type { MentorCtx } from '../shell/Planner.tsx';
 import type { Action, MentorConversation, MentorType } from '../../shared/domain.ts';
@@ -26,7 +27,7 @@ export function askMentor(about: string, type: MentorType = 'Commitment alignmen
 }
 
 export function Companion({ ctx, onHide }: { ctx: MentorCtx; route: string; onHide: () => void }) {
-  const me = useMe();
+  const me = usePlanMe();
   const day = useDay(ctx === 'today' ? me.data?.today : undefined);
   const week = useWeek(ctx === 'week' ? me.data?.weekStart : undefined);
   const month = useMonth(ctx === 'month' ? me.data?.month : undefined);

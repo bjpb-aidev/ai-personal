@@ -2,6 +2,7 @@ import { useEffect } from 'react';
 import { QueryClientProvider } from '@tanstack/react-query';
 import { RouterProvider, useRouter } from './lib/router.tsx';
 import { queryClient } from './lib/queries.ts';
+import { ViewDateProvider } from './lib/viewdate.tsx';
 import { Modal, ToastProvider } from './ui/feedback.tsx';
 import { IconSprite } from './ui/icons.tsx';
 import { Shell } from './shell/Shell.tsx';
@@ -17,6 +18,8 @@ import { InfluencePage } from './pages/influence.tsx';
 import { ConnectionsPage } from './pages/connections.tsx';
 import { DailyReviewPage, GoalReviewForm, IndicatorsPage, MonthlyReflectionPage, WeeklyReviewPage } from './pages/reviews.tsx';
 import { HabitsPage, StoicPage } from './pages/foundation.tsx';
+import { InkPage } from './pages/ink.tsx';
+import { TrackerForm, TrackersPage } from './pages/tracker.tsx';
 import * as F from './pages/forms.tsx';
 
 const TITLES: Record<string, string> = {
@@ -28,7 +31,7 @@ const TITLES: Record<string, string> = {
   delegations: 'Delegations', developing: 'Developing Others', influence: 'Circle of Influence', 'new-deposit': 'Plan Deposit', 'new-renewal': 'Plan Renewal',
   'new-prep': 'Prepare a Conversation', 'new-synergy': 'Record Synergy Outcome', 'new-delegation': 'New Delegation', 'new-voice': 'New Development Plan', 'new-concern': 'Record a Concern',
   habits: '7 Habits', stoic: 'Stoic Teachings', 'review-day': 'Daily Review', 'review-week': 'Weekly Review', 'review-month': 'Monthly Reflection',
-  indicators: 'Indicators', 'goal-review': 'Review Goal', 'revise-adjustment': 'Revise Adjustment'
+  indicators: 'Indicators', 'goal-review': 'Review Goal', 'revise-adjustment': 'Revise Adjustment', ink: 'Handwritten Page', trackers: 'Daily Tracker', 'new-tracker': 'Tracker'
 };
 
 function Page({ name, params }: { name: string; params: Record<string, string> }) {
@@ -64,6 +67,9 @@ function Page({ name, params }: { name: string; params: Record<string, string> }
     case 'goal-review': return <GoalReviewForm id={params.id ?? ''} />;
     case 'habits': return <HabitsPage />;
     case 'stoic': return <StoicPage />;
+    case 'ink': return <InkPage />;
+    case 'trackers': return <TrackersPage />;
+    case 'new-tracker': return <TrackerForm id={params.id} />;
     case 'new-value': return <F.ValueForm />;
     case 'edit-value': return <F.ValueForm id={params.id} />;
     case 'edit-mission': return <F.MissionForm />;
@@ -108,7 +114,7 @@ function Routed() {
 }
 
 export function App() {
-  return <QueryClientProvider client={queryClient}><RouterProvider><ToastProvider>
+  return <QueryClientProvider client={queryClient}><RouterProvider><ViewDateProvider><ToastProvider>
     <IconSprite /><Routed />
-  </ToastProvider></RouterProvider></QueryClientProvider>;
+  </ToastProvider></ViewDateProvider></RouterProvider></QueryClientProvider>;
 }

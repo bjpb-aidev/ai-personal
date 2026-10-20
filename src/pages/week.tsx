@@ -5,7 +5,8 @@ import { Avatar, Card, DataTable, Dash, EmptyState, ErrorState, PageHeader, Pill
 import { useToast } from '../ui/feedback.tsx';
 import { SubmitButton } from '../ui/form.tsx';
 import { api } from '../lib/api.ts';
-import { useDay, useMe, useRefresh, useRetrieveOnOpen, useWeek } from '../lib/queries.ts';
+import { useDay, useRefresh, useRetrieveOnOpen, useWeek } from '../lib/queries.ts';
+import { usePlanMe } from '../lib/viewdate.tsx';
 import { href, useRouter } from '../lib/router.tsx';
 import { BIG_ROCK_STATUS, DIMENSION } from '../../shared/domain.ts';
 import type { BigRock, PlanItem } from '../../shared/domain.ts';
@@ -14,7 +15,7 @@ import { SuggestionCardView, usePending } from '../mentor/suggestions.tsx';
 import { shortDate, weekRange } from '../../shared/dates.ts';
 
 export function WeekPage() {
-  const me = useMe();
+  const me = usePlanMe();
   const ws = me.data?.weekStart;
   const week = useWeek(ws);
   const refresh = useRefresh();

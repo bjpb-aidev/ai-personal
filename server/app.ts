@@ -10,6 +10,8 @@ import * as mentor from './mentor/service.ts';
 import * as sug from './mentor/suggestions.ts';
 import * as rev from './services/reviews.ts';
 import { evidence } from './services/evidence.ts';
+import * as pages from './services/pages.ts';
+import { ValidationError } from './http.ts';
 import type { MentorProvider } from './mentor/provider.ts';
 import * as rel from './services/relationships.ts';
 import * as ext from './calendars/service.ts';
@@ -25,6 +27,8 @@ export function createApp(db: Db, provider: MentorProvider, opts: { fetcher?: Fe
   const app = express();
   app.use(express.json({ limit: '200kb' }));
   const r = express.Router();
+  /** Past days are read-only for planning (US-040 decision, 20 Oct 2026); the daily review is the exception. */
+  const notPast = (date: unknown) => { if (typeof date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(date) && date < today(db)) throw new ValidationError({ date: 'Past days are read-only.' }); };
   const p = (v: unknown) => String(v);
 
   // Session context: the single user, today and the current week/month (D-031, D-036).
@@ -60,14 +64,14 @@ export function createApp(db: Db, provider: MentorProvider, opts: { fetcher?: Fe
   r.post('/big-rocks', handle(req => ({ id: plan.saveBigRock(db, req.body) })));
   r.patch('/big-rocks/:id', handle(req => plan.updateBigRock(db, p(req.params.id), req.body)));
   r.get('/days/:date', handle(req => { const d = p(req.params.date); return { ...plan.getDay(db, d), deposits: rel.depositsBetween(db, d, d), renewal: rel.renewalOn(db, d) }; }));
-  r.put('/days/:date/outcome', handle(req => ({ id: plan.saveOutcome(db, p(req.params.date), req.body) })));
+  r.put('/days/:date/outcome', handle(req => { notPast(p(req.params.date)); return { id: plan.saveOutcome(db, p(req.params.date), req.body) }; }));
   r.post('/days/:date/pull/:id', handle(req => plan.pullIntoDay(db, p(req.params.id), p(req.params.date))));
   r.get('/actions/:id', handle(req => plan.getAction(db, p(req.params.id))));
-  r.post('/actions', handle(req => ({ id: plan.createAction(db, req.body) })));
-  r.put('/actions/:id', handle(req => plan.updateAction(db, p(req.params.id), req.body)));
+  r.post('/actions', handle(req => { if (req.body?.planFor !== 'month') notPast(req.body?.date); return { id: plan.createAction(db, req.body) }; }));
+  r.put('/actions/:id', handle(req => { if (req.body?.planFor !== 'month') notPast(req.body?.date); return plan.updateAction(db, p(req.params.id), req.body); }));
   r.post('/actions/:id/status', handle(req => plan.setStatus(db, p(req.params.id), req.body)));
   r.post('/capture', handle(req => plan.capture(db, req.body)));
-  r.post('/notes', handle(req => ({ id: plan.saveNote(db, req.body) })));
+  r.post('/notes', handle(req => { notPast(req.body?.date); return { id: plan.saveNote(db, req.body) }; }));
 
   // M3 — Native calendar
   r.get('/calendar', handle(req => cal.listEntries(db, p(req.query.from), p(req.query.to))));
@@ -135,6 +139,16 @@ export function createApp(db: Db, provider: MentorProvider, opts: { fetcher?: Fe
   r.post('/goals/:id/reviews', handle(req => rev.saveGoalReview(db, p(req.params.id), req.body)));
   r.get('/indicators', handle(req => rev.indicators(db, req.query.weekStart as string | undefined)));
   r.get('/evidence', handle(() => evidence(db)));
+
+  // Planner gaps: Daily Tracker, handwritten pages, monthly grid
+  r.get('/trackers', handle(() => pages.listTrackers(db)));
+  r.post('/trackers', handle(req => ({ id: pages.saveTracker(db, req.body) })));
+  r.put('/trackers/:id', handle(req => ({ id: pages.saveTracker(db, req.body, p(req.params.id)) })));
+  r.get('/days/:date/trackers', handle(req => pages.trackersForDay(db, p(req.params.date))));
+  r.put('/days/:date/trackers/:id', handle(req => { notPast(p(req.params.date)); return pages.setTrackerValue(db, p(req.params.date), p(req.params.id), req.body); }));
+  r.get('/days/:date/ink', handle(req => pages.getInk(db, p(req.params.date))));
+  r.put('/days/:date/ink', handle(req => { notPast(p(req.params.date)); return pages.saveInk(db, p(req.params.date), req.body); }));
+  r.get('/months/:month/calendar', handle(req => pages.monthGrid(db, p(req.params.month))));
 
   // Compliance
   r.get('/audit', handle(req => listAudit(db, req.query as Record<string, unknown>)));

@@ -2,7 +2,7 @@
 
 A personal planner that connects values, mission and roles with weekly Big Rocks, a prioritized daily list and a native calendar, built on The 7 Habits, First Things First, The 8th Habit and Stoic principles. An AI mentor gives advisory guidance only; every change to the plan is the user's decision.
 
-This repository implements **every tier of the User Story Backlog v0.2 (14 Oct 2026), Tiers 0–5**. The only story not built is US-040 (paging through dates), which is blocked by D-033.
+This repository implements **every story in the User Story Backlog v0.2 (14 Oct 2026)**. US-040, paging through dates, was added once D-033 was decided on 20 Oct 2026. It also adds features carried over from the paper Franklin planner: the monthly calendar grid, mini calendars, a Daily Tracker and a handwritten page.
 
 ## Run it
 
@@ -88,6 +88,11 @@ The installer isn't code-signed, so Windows SmartScreen may show a warning the f
 | US-037 | Indicators: Big Rocks completed and scheduled this week, an 8-week trend with a text alternative, and items rescheduled 3 or more times. Calculated each time and never stored |
 | US-038–039 | 7 Habits and Stoic Teachings pages with evidence from your own records; no checkboxes or scores |
 | US-003 | Retention: records are deleted 7 years after creation, with no archive. Runs at start-up and every 24 hours, is safe to re-run, and logs counts only |
+| US-040 | Paging through dates: ◀ ▶, a Past/Today/Upcoming marker, Back to today, and jump to a date. Steps by day on Today, by week on Week and Calendar, and by month on Month. The viewed date is shared across tabs |
+| Monthly grid | A 7-column "Month at a glance" grid with each day's entries, external events, milestones, deposits and renewal, plus markers for outcome set, reviewed and handwritten page. Select a day to open it. A Goals card sits beside it |
+| Mini calendars | This month and next on Today. Select a day to turn to it |
+| Daily Tracker | Track what you choose (yes/no, a number with a unit, or a few words) on Today. Values are kept but never scored. Archive a tracker and its past values stay |
+| Handwritten page | One ruled page per day for a pen, finger or mouse, with pen pressure, four inks, three widths, a stroke eraser, undo and redo, and automatic saving |
 
 **Mentor companion:** a conversation (D-046) that asks a clarifying question when it lacks context, names the principle behind each suggestion, and offers a next step that you confirm. Conversations and turns are kept for audit.
 
@@ -144,7 +149,7 @@ These are open decisions. Each choice below can be changed later.
 - **D-039, adding people:** people are added inline, from a picker with "Add a person…", in every form that names someone.
 - **D-032, deleting:** nothing can be deleted by hand. Tasks are removed by status, and roles are made inactive.
 - **D-035, older records with newer ones attached:** a record past 7 years is kept while a younger record still refers to it, and is deleted in the first run after that younger record goes. Nothing is ever left pointing at a deleted record. The planner user record itself is never deleted.
-- **D-033, date navigation:** not included. Pages show today, this week and this month.
+- **D-033, date navigation:** included (20 Oct 2026). Past days are read-only for planning: outcome, tasks, notes, tracker and handwriting. A missed daily review can still be saved. Future days can be planned ahead. The viewed date lasts for the browser session and follows the real today again when you return to it.
 - **D-040, event copies:** each retrieval updates the stored copy of an event rather than adding a new one, and every retrieval is audited. Events that disappear from a feed are kept but no longer shown. Disconnecting keeps the copies too.
 - **D-041, conversation parties:** one party per preparation. The data model allows more.
 - **D-015, overlaps only:** all-day external events are shown, but they don't count as overlaps. Capacity checks are deferred.

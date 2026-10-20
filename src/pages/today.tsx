@@ -5,8 +5,11 @@ import type { IconName } from '../ui/icons.tsx';
 import { EmptyState, ErrorState, Pill, Skeleton } from '../ui/components.tsx';
 import { Modal, useToast } from '../ui/feedback.tsx';
 import { api } from '../lib/api.ts';
-import { useCalendar, useDay, useExternal, useMe, useRefresh, useRetrieveOnOpen } from '../lib/queries.ts';
+import { useCalendar, useDay, useExternal, useRefresh, useRetrieveOnOpen } from '../lib/queries.ts';
+import { usePlanMe } from '../lib/viewdate.tsx';
 import { Freshness, srcShort } from './external.tsx';
+import { DailyTracker } from './tracker.tsx';
+import { MiniCalendars } from '../ui/minical.tsx';
 import { href } from '../lib/router.tsx';
 import { askMentor } from '../mentor/Companion.tsx';
 import { SuggestionCardView, usePending } from '../mentor/suggestions.tsx';
@@ -23,7 +26,7 @@ const isOpen = (t: Action) => t.status === 'Not started' || t.status === 'In pro
 const QUADS: [string, string, string][] = [['I', 'Urgent & important', 'Do'], ['II', 'Not urgent & important', 'Schedule and protect'], ['III', 'Urgent & not important', 'Question, redirect or delegate'], ['IV', 'Neither', 'Reduce or remove']];
 
 export function TodayPage() {
-  const me = useMe();
+  const me = usePlanMe();
   const date = me.data?.today;
   const day = useDay(date);
   const cal = useCalendar(date, date);
@@ -47,6 +50,10 @@ export function TodayPage() {
   const next = tasks.find(isOpen);
   const linked = d.bigRocks.find(b => b.id === d.plan.bigRockId);
   const left = daysInYear(date) - dayOfYear(date);
+  const realToday = me.data!.realToday;
+  const past = date < realToday;             // read-only (US-040): what was recorded, kept for reviews
+  const isToday = date === realToday;
+  const dayWord = isToday ? 'Today’s' : 'The day’s';
 
   async function toggle(t: Action) {
     try {
@@ -80,18 +87,22 @@ export function TodayPage() {
         <div style={{ flex: '1 1 200px', minWidth: 0 }}><h1>{FULLDAY[x.getDay()]}<span className="sr">, {x.getDate()} {monthLabel(date)}</span></h1>
           <p className="muted">{monthLabel(date)} · Week {isoWeek(date)} · Day {dayOfYear(date)} · {left} days left</p></div>
         <div className="actions">{d.reviewed && <Pill kind="success">Reviewed</Pill>}
-          <a className="btn btn-outline sm" href="#review-day">Daily review</a>
-          <a className="btn btn-primary sm" href={d.plan.id ? '#new-task' : '#edit-outcome'}><Ic name="plus" size="sm" /> Add task</a></div>
+          {(!past || d.plan.id) && <a className="btn btn-outline sm" href="#review-day">Daily review</a>}
+          {!past && <a className="btn btn-primary sm" href={d.plan.id ? '#new-task' : '#edit-outcome'}><Ic name="plus" size="sm" /> Add task</a>}</div>
       </div>
+      <MiniCalendars date={date} today={realToday} />
+      {past && <div className="past-banner"><Ic name="clock" size="sm" /> You’re looking at a past day. It’s read-only; what you recorded is kept for your reviews.{!d.reviewed && d.plan.id ? ' You can still save its daily review.' : ''}</div>}
+      {!past && !isToday && <div className="past-banner"><Ic name="calendar" size="sm" /> Planning ahead for {FULLDAY[x.getDay()]} {x.getDate()} {MON[x.getMonth()]}.</div>}
 
-      <div className="leaf-h"><span>Today’s main outcome</span>{d.plan.id && <span className="actions"><a className="btn btn-ghost sm" href="#edit-outcome"><Ic name="edit" size="sm" /> Edit</a></span>}</div>
+      <div className="leaf-h"><span>{dayWord} main outcome</span>{d.plan.id && !past && <span className="actions"><a className="btn btn-ghost sm" href="#edit-outcome"><Ic name="edit" size="sm" /> Edit</a></span>}</div>
       {d.plan.outcome ? <>
         <p className="outcome">{d.plan.outcome}</p>
-        <p className="meta">{linked ? `Big Rock: ${linked.title} · ${linked.roleName}` : 'Not linked to a Big Rock today'}</p>
-      </> : <EmptyState icon="target" emptyTitle="No outcome set for today" emptyLine="What one result would make today a success?" add={['Set outcome', '#edit-outcome']} />}
+        <p className="meta">{linked ? `Big Rock: ${linked.title} · ${linked.roleName}` : 'Not linked to a Big Rock'}</p>
+      </> : past ? <EmptyState icon="target" emptyTitle="Nothing was recorded for this day" emptyLine="Past days without a plan stay empty." />
+        : <EmptyState icon="target" emptyTitle={`No outcome set for ${isToday ? 'today' : 'this day'}`} emptyLine="What one result would make the day a success?" add={['Set outcome', '#edit-outcome']} />}
       {d.yesterdayLesson && <p className="lesson"><strong>Yesterday’s lesson:</strong> {d.yesterdayLesson}</p>}
 
-      {next ? <div className="next-act" role="group" aria-labelledby="next-h">
+      {past ? null : next ? <div className="next-act" role="group" aria-labelledby="next-h">
         <span className="grow"><span className="eyebrow" id="next-h">Next action</span><strong>{next.priority}{next.sequence} · {next.description}</strong>
           {next.bigRockTitle && <span className="meta">Big Rock: {next.bigRockTitle}</span>}</span>
         <span className="actions">
@@ -103,7 +114,7 @@ export function TodayPage() {
 
       <div className="leaf-h"><span>Appointment schedule</span><span className="actions">
         <a className="btn btn-ghost sm" href="#calendar">Week view</a>
-        <a className="btn btn-ghost sm" href={href('new-entry', { date, s: '16:00', e: '17:00' })}><Ic name="plus" size="sm" /> Add</a></span></div>
+        {!past && <a className="btn btn-ghost sm" href={href('new-entry', { date, s: '16:00', e: '17:00' })}><Ic name="plus" size="sm" /> Add</a>}</span></div>
       <Freshness />
       {overlapCards.map(c => <div key={c.id} className="sticky" role="region" aria-label="Overlap needs a decision">
         <strong><Ic name="alert" size="sm" /> Overlap: {c.why ?? 'two commitments overlap'}</strong>
@@ -113,8 +124,8 @@ export function TodayPage() {
     </section>
 
     <section className="leaf" aria-label="Right page: tasks and notes">
-      {d.carried.length > 0 && <>
-        <div className="leaf-h"><span>Carried over to today</span></div>
+      {d.carried.length > 0 && !past && <>
+        <div className="leaf-h"><span>Carried over to {isToday ? 'today' : 'this day'}</span></div>
         <ul className="tl">{d.carried.map(t => <li key={t.id}>
           <span className="sym" role="img" aria-label="Rescheduled"><Ic name="chev" size="sm" /></span>
           <Pill>{t.priority ? `${t.priority}${t.sequence}` : '—'}</Pill>
@@ -122,17 +133,19 @@ export function TodayPage() {
           <button className="btn btn-outline sm" onClick={() => pull(t)} disabled={!d.plan.id}>Add to today</button></li>)}</ul>
       </>}
 
-      <div className="leaf-h"><span>Prioritized daily task list</span>{d.plan.id && <span className="actions"><a className="btn btn-ghost sm" href="#new-task"><Ic name="plus" size="sm" /> Add</a></span>}</div>
-      {!d.plan.id ? <EmptyState icon="list" emptyTitle="No tasks for today" emptyLine="Set today’s main outcome first, then add tasks and rank them A–B–C, 1–2–3." add={['Set outcome', '#edit-outcome']} />
+      <div className="leaf-h"><span>Prioritized daily task list</span>{d.plan.id && !past && <span className="actions"><a className="btn btn-ghost sm" href="#new-task"><Ic name="plus" size="sm" /> Add</a></span>}</div>
+      {!d.plan.id && past ? <EmptyState icon="list" emptyTitle="No tasks were recorded" emptyLine="Nothing was planned for this day." />
+        : !d.plan.id ? <EmptyState icon="list" emptyTitle="No tasks for today" emptyLine="Set today’s main outcome first, then add tasks and rank them A–B–C, 1–2–3." add={['Set outcome', '#edit-outcome']} />
         : !tasks.length ? <EmptyState icon="list" emptyTitle="No tasks for today" emptyLine="Add tasks and rank them A–B–C, 1–2–3." add={['Add task', '#new-task']} />
         : <>
           <ul className="tl">{tasks.map(t => { const sy = SYM[t.status]; const meta = taskMeta(t); return <li key={t.id}>
-            <button className={`sym ${t.status === 'Completed' ? 'done' : ''}`} onClick={() => toggle(t)} aria-label={symLabel(t)}><Ic name={sy[0]} size="sm" /></button>
+            {past ? <span className={`sym ${t.status === 'Completed' ? 'done' : ''}`} role="img" aria-label={`Status: ${t.status}`}><Ic name={sy[0]} size="sm" /></span>
+              : <button className={`sym ${t.status === 'Completed' ? 'done' : ''}`} onClick={() => toggle(t)} aria-label={symLabel(t)}><Ic name={sy[0]} size="sm" /></button>}
             <Pill kind={t.priority === 'A' ? 'info' : undefined}>{t.priority}{t.sequence}</Pill>
             <span className={`txt ${t.status === 'Completed' || t.status === 'Removed' ? 'struck' : ''}`}>
               <button className="task-ask" onClick={() => askMentor(t.description)} title="Ask the mentor about this task"><span>{t.description}</span></button>
               {meta && <span className="meta">{meta}</span>}</span>
-            <button className="more-btn" onClick={() => setMenu(t)} aria-label={`More actions for ${t.description}`} aria-haspopup="dialog">⋯</button>
+            {past ? <span /> : <button className="more-btn" onClick={() => setMenu(t)} aria-label={`More actions for ${t.description}`} aria-haspopup="dialog">⋯</button>}
           </li>; })}</ul>
           <div className="legend-sm" aria-label="Status symbols">{Object.entries(SYM).map(([k, [icon]]) => <span key={k}><Ic name={icon} size="sm" />{k}</span>)}</div>
           <p className="meta">Tap a status circle to complete a task (Undo is offered). ⋯ holds reschedule, delegate, remove, schedule and Big Rock link.</p>
@@ -142,18 +155,24 @@ export function TodayPage() {
         <div className="box"><h4><Ic name="heart" size="sm" /> Relationship intention</h4>
           {d.deposits.length ? d.deposits.map(dp => <div key={dp.id} style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
             <span><strong>{dp.personName}</strong> — {dp.description}</span>
-            <label className="check"><input type="checkbox" checked={dp.kept} onChange={e => tick('deposit', dp.id, e.target.checked)} /> Deposit made</label></div>)
+            <label className="check"><input type="checkbox" disabled={past} checked={dp.kept} onChange={e => tick('deposit', dp.id, e.target.checked)} /> Deposit made</label></div>)
             : <span className="meta">No deposit planned today. <a href="#new-deposit">Plan one</a></span>}</div>
         <div className="box"><h4><Ic name="sprout" size="sm" /> Sharpen the Saw today</h4>
           {d.renewal.length ? d.renewal.map(r => <label key={r.id} className="check">
-            <input type="checkbox" checked={r.done} onChange={e => tick('renewal', r.id, e.target.checked)} />
+            <input type="checkbox" disabled={past} checked={r.done} onChange={e => tick('renewal', r.id, e.target.checked)} />
             <span>{r.activity} <span className="meta">· {r.dimension}{r.time ? ` · ${r.time}` : ''}</span></span></label>)
             : <span className="meta">Nothing planned today. <a href="#new-renewal">Plan renewal</a></span>}</div>
+      </div>
+      <div className="boxes">
+        <DailyTracker date={date} readOnly={past} />
+        <div className="box"><h4><Ic name="edit" size="sm" /> Handwritten page</h4>
+          <span className="meta">Write or sketch with a pen, finger or mouse, like a paper planner page.</span>
+          <a className="btn btn-outline sm" href="#ink" style={{ alignSelf: 'flex-start' }}>{past ? 'View page' : 'Open page'}</a></div>
       </div>
 
       <details className="fold" open={fold.notes} onToggle={e => setFold(f => ({ ...f, notes: (e.target as HTMLDetailsElement).open }))}>
         <summary>Daily notes &amp; decisions ({d.notes.length})</summary>
-        <div className="actions" style={{ margin: '4px 0' }}><a className="btn btn-ghost sm" href="#new-note"><Ic name="plus" size="sm" /> Add note</a></div>
+        {!past && <div className="actions" style={{ margin: '4px 0' }}><a className="btn btn-ghost sm" href="#new-note"><Ic name="plus" size="sm" /> Add note</a></div>}
         {d.notes.length ? <ul className="ruled-list">{d.notes.map(n => <li key={n.id}>{n.text}{' '}
           <span className="meta">{n.owner ? `· ${n.owner} ` : ''}{n.followUp ? `· follow up ${shortDate(n.followUp)} ` : ''}· {n.linkLabel}</span></li>)}<li aria-hidden="true" /></ul>
           : <p className="meta">No notes today. Capture decisions as they happen.</p>}

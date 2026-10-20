@@ -175,6 +175,16 @@ const MIGRATIONS: string[] = [
     reflection TEXT, adjustments TEXT NOT NULL, ${AUDIT_COLS});
   -- One row per retention run: when it ran and how many records of each type it deleted. Holds no deleted content (US-003-AC06).
   CREATE TABLE retention_run (id TEXT PRIMARY KEY, run_at TEXT NOT NULL, cutoff TEXT NOT NULL, deleted_counts TEXT NOT NULL, ${AUDIT_COLS});
+  `,
+  // ---- Planner gaps (owner request, 20 Oct 2026): daily tracker and handwritten pages ----
+  `
+  -- What the user chooses to track each day. Values are recorded, never scored (Scope excludes habit scoring).
+  CREATE TABLE tracker (id TEXT PRIMARY KEY, name TEXT NOT NULL, kind TEXT NOT NULL CHECK (kind IN ('Yes/No','Number','Text')), unit TEXT,
+    sort_order INTEGER NOT NULL DEFAULT 0, is_active INTEGER NOT NULL DEFAULT 1, ${AUDIT_COLS});
+  CREATE TABLE tracker_entry (id TEXT PRIMARY KEY, tracker_id TEXT NOT NULL REFERENCES tracker(id), entry_date TEXT NOT NULL, value TEXT NOT NULL,
+    ${AUDIT_COLS}, UNIQUE(tracker_id, entry_date));
+  -- One handwritten page per day, stored as vector strokes (JSON).
+  CREATE TABLE ink_page (id TEXT PRIMARY KEY, page_date TEXT NOT NULL UNIQUE, strokes TEXT NOT NULL, ${AUDIT_COLS});
   `
 ];
 

@@ -7,9 +7,11 @@ import type { IconName } from '../ui/icons.tsx';
 import { Modal, useToast } from '../ui/feedback.tsx';
 import { SubmitButton } from '../ui/form.tsx';
 import { api, ApiError } from '../lib/api.ts';
-import { useMe, useRefresh } from '../lib/queries.ts';
+import { useRefresh } from '../lib/queries.ts';
 import { store } from './Shell.tsx';
 import { Companion } from '../mentor/Companion.tsx';
+import { DateNav, GRAIN } from './DateNav.tsx';
+import { useViewDate } from '../lib/viewdate.tsx';
 import { usePending } from '../mentor/suggestions.tsx';
 import { FULLDAY, FULLMON, isoWeek } from '../../shared/dates.ts';
 
@@ -17,7 +19,7 @@ export type MentorCtx = 'today' | 'week' | 'month' | 'compass' | 'people' | 'rev
 export interface PlannerTab { k: string; label: string; icon: IconName; ctx: MentorCtx; sub?: [string, string][]; routes: string[] }
 
 export const PTABS: PlannerTab[] = [
-  { k: 'today', label: 'Today', icon: 'sun', ctx: 'today', routes: ['today', 'new-task', 'edit-outcome', 'new-note', 'revise-adjustment'] },
+  { k: 'today', label: 'Today', icon: 'sun', ctx: 'today', routes: ['today', 'new-task', 'edit-outcome', 'new-note', 'revise-adjustment', 'ink', 'trackers', 'new-tracker'] },
   { k: 'week', label: 'Week', icon: 'calendar', ctx: 'week', sub: [['week', 'Week plan'], ['calendar', 'Calendar']], routes: ['week', 'calendar', 'new-bigrock', 'edit-week', 'new-deposit', 'new-renewal', 'new-entry', 'edit-entry'] },
   { k: 'month', label: 'Month', icon: 'grid', ctx: 'month', routes: ['month', 'new-monthly-item'] },
   { k: 'mission', label: 'Compass', icon: 'compass', ctx: 'compass', sub: [['mission', 'Mission & Values'], ['roles', 'Roles'], ['goals', 'Goals'], ['habits', '7 Habits'], ['stoic', 'Stoic'], ['influence', 'Circle of Influence']],
@@ -40,7 +42,6 @@ const PARENT: Record<string, string> = {
 export function Planner({ route, children }: { route: string; children: ReactNode }) {
   const tab = tabFor(route)!;
   const sub = PARENT[route] ?? route;
-  const me = useMe();
   const [open, setOpen] = useState(() => store.get('mc-mentor', window.innerWidth >= 1200 ? '1' : '0') === '1');
   const [capture, setCapture] = useState(false);
   useEffect(() => { store.set('mc-mentor', open ? '1' : '0'); }, [open]);
@@ -50,9 +51,11 @@ export function Planner({ route, children }: { route: string; children: ReactNod
     return () => window.removeEventListener('mc:mentor', onOpen);
   }, []);
 
-  const t = me.data?.today;
+  const view = useViewDate();
+  const t = view.date;
   const d = t ? new Date(t + 'T00:00:00') : null;
-  const when = d ? `Week ${isoWeek(t!)} · ${FULLDAY[d.getDay()]} ${d.getDate()} ${FULLMON[d.getMonth()]} ${d.getFullYear()}` : '';
+  const label = d ? `Week ${isoWeek(t!)} · ${FULLDAY[d.getDay()]} ${d.getDate()} ${FULLMON[d.getMonth()]} ${d.getFullYear()}` : '';
+  const grain = GRAIN[route];
   const pending = usePending().data?.cards.length ?? 0;
 
   return <div className="planner">
@@ -61,7 +64,7 @@ export function Planner({ route, children }: { route: string; children: ReactNod
     <div className="pbook">
       <div className="running-head">
         <span>{tab.label}</span>
-        <span className="rh-right"><span>{when}</span>
+        <span className="rh-right">{grain && view.ready ? <DateNav grain={grain} /> : <span>{label}</span>}
           <button className="mentor-toggle capture-btn" id="captureBtn" onClick={() => setCapture(true)} aria-haspopup="dialog"><Ic name="plus" size="sm" /> Capture</button>
           <button className="mentor-toggle" aria-expanded={open} aria-controls="companion" onClick={() => setOpen(o => !o)}>
             <Ic name="sparkle" size="sm" /> Mentor <span className="count-badge" aria-label={`${pending} pending suggestions`}>{pending}</span></button>

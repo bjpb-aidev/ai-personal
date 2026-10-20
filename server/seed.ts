@@ -153,6 +153,16 @@ for (const [weeksAgo, done, total] of [[4, 3, 5], [3, 2, 5], [2, 3, 4], [1, 2, 4
   }
 }
 db.insert('weekly_review', { weekly_plan_id: plan.ensureWeek(db, addDays(ws, -7)), advanced_what_mattered: 'Mostly: the specs moved, rides slipped', obstacles: 'Too many ad-hoc vendor calls', changes_for_next_week: 'Book admin work into a calendar slot; keep Saturday evening phone-free.' });
+// ---- Planner gaps: a few trackers with recent values ----
+const sleep = db.insert('tracker', { name: 'Sleep', kind: 'Number', unit: 'hours', sort_order: 1, is_active: 1 });
+const water = db.insert('tracker', { name: 'Water', kind: 'Number', unit: 'glasses', sort_order: 2, is_active: 1 });
+const walked = db.insert('tracker', { name: 'Walked outside', kind: 'Yes/No', sort_order: 3, is_active: 1 });
+for (let i = 1; i <= 6; i++) {
+  const d = addDays(t, -i);
+  db.insert('tracker_entry', { tracker_id: sleep, entry_date: d, value: String([7, 6.5, 7.5, 6, 8, 7][i - 1]) });
+  db.insert('tracker_entry', { tracker_id: water, entry_date: d, value: String([6, 8, 5, 7, 6, 8][i - 1]) });
+  db.insert('tracker_entry', { tracker_id: walked, entry_date: d, value: i % 2 ? 'Yes' : 'No' });
+}
 db.insert('goal_review', { goal_id: g1, reviewed_on: addDays(t, -8), progress_assessment: 'Scope and workflow specifications drafted; data specification under review.', decision: 'Continue' });
 db.insert('goal_review', { goal_id: g6, reviewed_on: addDays(t, -16), progress_assessment: 'No time this quarter while the pilot is running.', decision: 'Pause' });
 db.close();
