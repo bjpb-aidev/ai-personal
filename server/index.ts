@@ -25,5 +25,5 @@ if (existsSync(dist)) {
   app.get(/^(?!\/api).*/, (_req, res) => res.sendFile(resolve(dist, 'index.html')));
 }
 
-const port = Number(process.env.API_PORT || 3001);
+const port = Number(process.env.API_PORT || 3101);
 app.listen(port, '127.0.0.1', () => console.log(`[my-compass] API on http://localhost:${port} · mentor: ${provider.name}`));

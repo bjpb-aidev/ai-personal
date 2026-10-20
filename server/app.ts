@@ -11,6 +11,7 @@ import * as sug from './mentor/suggestions.ts';
 import * as rev from './services/reviews.ts';
 import { evidence } from './services/evidence.ts';
 import * as pages from './services/pages.ts';
+import * as nb from './services/notebook.ts';
 import { ValidationError } from './http.ts';
 import type { MentorProvider } from './mentor/provider.ts';
 import * as rel from './services/relationships.ts';
@@ -149,6 +150,17 @@ export function createApp(db: Db, provider: MentorProvider, opts: { fetcher?: Fe
   r.get('/days/:date/ink', handle(req => pages.getInk(db, p(req.params.date))));
   r.put('/days/:date/ink', handle(req => { notPast(p(req.params.date)); return pages.saveInk(db, p(req.params.date), req.body); }));
   r.get('/months/:month/calendar', handle(req => pages.monthGrid(db, p(req.params.month))));
+
+  // Notebook: coloured tabs with typed or draft pages
+  r.get('/notebook', handle(() => ({ tabs: nb.listNotebook(db), colors: nb.TAB_COLORS })));
+  r.post('/notebook/tabs', handle(req => ({ id: nb.saveTab(db, req.body) })));
+  r.put('/notebook/tabs/:id', handle(req => ({ id: nb.saveTab(db, req.body, p(req.params.id)) })));
+  r.post('/notebook/tabs/:id/move', handle(req => nb.moveTab(db, p(req.params.id), Number(req.body?.dir))));
+  r.delete('/notebook/tabs/:id', handle(req => nb.deleteTab(db, p(req.params.id))));
+  r.post('/notebook/tabs/:id/pages', handle(req => ({ id: nb.createPage(db, p(req.params.id), req.body) })));
+  r.get('/notebook/pages/:id', handle(req => nb.getPage(db, p(req.params.id))));
+  r.patch('/notebook/pages/:id', handle(req => nb.updatePage(db, p(req.params.id), req.body)));
+  r.delete('/notebook/pages/:id', handle(req => nb.deletePage(db, p(req.params.id))));
 
   // Compliance
   r.get('/audit', handle(req => listAudit(db, req.query as Record<string, unknown>)));

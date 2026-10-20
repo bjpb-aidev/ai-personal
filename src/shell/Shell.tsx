@@ -12,7 +12,7 @@ const store = {
 export { store };
 
 const NAV: { cluster: string; items: { r: string; label: string; icon: IconName }[] }[] = [
-  { cluster: 'Workspace', items: [{ r: 'today', label: 'Planner', icon: 'layers' }] },
+  { cluster: 'Workspace', items: [{ r: 'today', label: 'Planner', icon: 'layers' }, { r: 'notebook', label: 'Notebook', icon: 'book' }] },
   { cluster: 'Compliance', items: [{ r: 'audit', label: 'Audit Trail', icon: 'shield' }] },
   { cluster: 'System Administration', items: [{ r: 'connections', label: 'Calendar Connections', icon: 'link' }] }
 ];
@@ -29,7 +29,7 @@ function applyTheme(t: Theme) {
   else document.documentElement.setAttribute('data-theme', t);
 }
 
-export function Shell({ active, children }: { active: 'today' | 'audit' | 'connections'; children: ReactNode }) {
+export function Shell({ active, children }: { active: 'today' | 'notebook' | 'audit' | 'connections'; children: ReactNode }) {
   // Below 720px the rail always starts collapsed and overlays the canvas when expanded (CC-05).
   const narrow = () => window.innerWidth < 720;
   const [collapsed, setCollapsed] = useState(() => narrow() || store.get('mc-rail', '0') === '1');

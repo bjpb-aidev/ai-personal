@@ -19,6 +19,7 @@ import { ConnectionsPage } from './pages/connections.tsx';
 import { DailyReviewPage, GoalReviewForm, IndicatorsPage, MonthlyReflectionPage, WeeklyReviewPage } from './pages/reviews.tsx';
 import { HabitsPage, StoicPage } from './pages/foundation.tsx';
 import { InkPage } from './pages/ink.tsx';
+import { NotebookPage } from './pages/notebook.tsx';
 import { TrackerForm, TrackersPage } from './pages/tracker.tsx';
 import * as F from './pages/forms.tsx';
 
@@ -31,7 +32,7 @@ const TITLES: Record<string, string> = {
   delegations: 'Delegations', developing: 'Developing Others', influence: 'Circle of Influence', 'new-deposit': 'Plan Deposit', 'new-renewal': 'Plan Renewal',
   'new-prep': 'Prepare a Conversation', 'new-synergy': 'Record Synergy Outcome', 'new-delegation': 'New Delegation', 'new-voice': 'New Development Plan', 'new-concern': 'Record a Concern',
   habits: '7 Habits', stoic: 'Stoic Teachings', 'review-day': 'Daily Review', 'review-week': 'Weekly Review', 'review-month': 'Monthly Reflection',
-  indicators: 'Indicators', 'goal-review': 'Review Goal', 'revise-adjustment': 'Revise Adjustment', ink: 'Handwritten Page', trackers: 'Daily Tracker', 'new-tracker': 'Tracker'
+  indicators: 'Indicators', 'goal-review': 'Review Goal', 'revise-adjustment': 'Revise Adjustment', ink: 'Handwritten Page', notebook: 'Notebook', trackers: 'Daily Tracker', 'new-tracker': 'Tracker'
 };
 
 function Page({ name, params }: { name: string; params: Record<string, string> }) {
@@ -68,6 +69,7 @@ function Page({ name, params }: { name: string; params: Record<string, string> }
     case 'habits': return <HabitsPage />;
     case 'stoic': return <StoicPage />;
     case 'ink': return <InkPage />;
+    case 'notebook': return <NotebookPage />;
     case 'trackers': return <TrackersPage />;
     case 'new-tracker': return <TrackerForm id={params.id} />;
     case 'new-value': return <F.ValueForm />;
@@ -104,7 +106,7 @@ function Routed() {
   useEffect(() => { if (name === 'mentor') { history.replaceState(null, '', '#today'); window.dispatchEvent(new CustomEvent('mc:mentor', { detail: {} })); } }, [name]);
   const routeName = name === 'mentor' ? 'today' : name;
   const inPlanner = !!tabFor(routeName);
-  const active = routeName === 'audit' ? 'audit' : routeName === 'connections' ? 'connections' : 'today';
+  const active = routeName === 'audit' ? 'audit' : routeName === 'connections' ? 'connections' : routeName === 'notebook' ? 'notebook' : 'today';
   return <Shell active={active}>
     {inPlanner ? <Planner route={routeName}><Page name={routeName} params={params} /></Planner> : <Page name={routeName} params={params} />}
     {pending && <Modal title="Discard your changes?" onClose={() => resolvePending(false)} initialFocus="[data-safe]"

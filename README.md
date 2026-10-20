@@ -13,7 +13,7 @@ npm install
 npm run dev
 ```
 
-Open http://localhost:5173. The API runs on port 3001 and your data is stored in `data/my-compass.db` (SQLite, created on first start).
+Open http://localhost:5173. The API runs on port 3101 (the installed app uses 3001, so both can run at once) and your data is stored in `data/my-compass.db` (SQLite, created on first start).
 
 To explore with sample data instead (a separate `data/demo.db`, dated around today):
 
@@ -29,7 +29,7 @@ npm run dev:demo
 | `npm run seed:demo` | Rebuilds `data/demo.db` with sample data |
 | `npm test` | API tests covering the Tier 0–5 acceptance criteria |
 | `npm run typecheck` | TypeScript check for server, client and tests |
-| `npm run build` then `npm start` | Production build served by the API on port 3001 |
+| `npm run build` then `npm start` | Production build served by the API on port 3101 |
 
 Settings live in `.env` (copy `.env.example`). All are optional.
 
@@ -93,6 +93,7 @@ The installer isn't code-signed, so Windows SmartScreen may show a warning the f
 | Mini calendars | This month and next on Today. Select a day to turn to it |
 | Daily Tracker | Track what you choose (yes/no, a number with a unit, or a few words) on Today. Values are kept but never scored. Archive a tracker and its past values stay |
 | Handwritten page | One ruled page per day for a pen, finger or mouse, with pen pressure, four inks, three widths, a stroke eraser, undo and redo, and automatic saving |
+| Notebook | Below Planner in the rail. Notes that don't belong to a day, kept under coloured tabs (eight colours; rename, recolour and reorder). Each page is Typed (typing on the paper) or Draft (pen, finger or mouse, with the same tools as the handwritten page), on lined, grid, dotted or blank paper. Pages save automatically and can move to another tab |
 
 **Mentor companion:** a conversation (D-046) that asks a clarifying question when it lacks context, names the principle behind each suggestion, and offers a next step that you confirm. Conversations and turns are kept for audit.
 
@@ -147,7 +148,7 @@ These are open decisions. Each choice below can be changed later.
 - **D-031, D-038, sign-in:** one local user and no sign-in. The server listens on 127.0.0.1 only.
 - **D-036, week and time zone:** the week starts on Monday and "today" uses Asia/Singapore. Both are stored on the user record.
 - **D-039, adding people:** people are added inline, from a picker with "Add a person…", in every form that names someone.
-- **D-032, deleting:** nothing can be deleted by hand. Tasks are removed by status, and roles are made inactive.
+- **D-032, deleting:** nothing can be deleted by hand. Tasks are removed by status, and roles are made inactive. The Notebook is the exception: tabs and pages can be deleted after a confirmation, and deleting a tab deletes its pages. Each delete is audited.
 - **D-035, older records with newer ones attached:** a record past 7 years is kept while a younger record still refers to it, and is deleted in the first run after that younger record goes. Nothing is ever left pointing at a deleted record. The planner user record itself is never deleted.
 - **D-033, date navigation:** included (20 Oct 2026). Past days are read-only for planning: outcome, tasks, notes, tracker and handwriting. A missed daily review can still be saved. Future days can be planned ahead. The viewed date lasts for the browser session and follows the real today again when you return to it.
 - **D-040, event copies:** each retrieval updates the stored copy of an event rather than adding a new one, and every retrieval is audited. Events that disappear from a feed are kept but no longer shown. Disconnecting keeps the copies too.

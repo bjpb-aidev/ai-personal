@@ -507,3 +507,52 @@ fieldset.field { border: 0; padding: 0; margin: 0; }
 .mg-item { display: block; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 500; border-radius: 4px; }
 @media (max-width: 640px) { .running-head > span:first-child { display: none; } .running-head .rh-right { gap: 6px; width: 100%; justify-content: space-between; } .datenav #dn-jump, .datenav label[for=dn-jump] { display: none; } .datenav .dn-label { padding: 0 2px; } }
 @media (max-width: 640px) { .minicals .minical + .minical { display: none; } }
+
+/* Notebook: coloured divider tabs, page list, typed paper and draft pages */
+.notebook { display: flex; flex-direction: column; min-width: 0; }
+.nb-tabs { display: flex; gap: 4px; overflow-x: auto; padding: 0 8px; scrollbar-width: thin; }
+.nb-tab { --tab: var(--color-primary); flex: none; display: inline-flex; align-items: center; gap: 8px; min-height: 38px; padding: 8px 14px; border: 0; border-radius: 10px 10px 0 0;
+  background: color-mix(in srgb, var(--tab) 22%, var(--color-surface)); color: var(--color-text); font: 600 var(--text-small)/1 var(--font-heading); cursor: pointer; position: relative; top: 1px; box-shadow: inset 0 3px 0 var(--tab); }
+.nb-tab:hover { background: color-mix(in srgb, var(--tab) 35%, var(--color-surface)); }
+.nb-tab[aria-current="page"] { background: var(--tab); color: #FFFFFF; z-index: 1; }
+.nb-tab:focus-visible { outline: 2px solid var(--color-primary); outline-offset: 2px; }
+.nb-count { font: 700 var(--text-micro)/1 var(--font-body); padding: 2px 6px; border-radius: 999px; background: rgba(255,255,255,0.28); }
+.nb-tab:not([aria-current="page"]) .nb-count { background: var(--badge-neutral-bg); color: var(--badge-neutral-fg); }
+.nb-add { --tab: var(--card-border-strong); background: var(--badge-neutral-bg); }
+.nb-book { --tab: var(--color-primary); display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; background: var(--color-surface); border: 1px solid var(--card-border-strong); border-top: 4px solid var(--tab); border-radius: 4px var(--radius-card) var(--radius-card) var(--radius-card); padding: 16px; min-width: 0; }
+@media (min-width: 900px) { .nb-book { grid-template-columns: 240px minmax(0, 1fr); } }
+.nb-pages { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+.nb-pages-h { display: flex; justify-content: space-between; align-items: center; gap: 8px; border-bottom: 2px solid var(--tab); padding-bottom: 6px; }
+.nb-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 2px; }
+.nb-list button { all: unset; box-sizing: border-box; width: 100%; display: flex; gap: 8px; align-items: flex-start; padding: 8px; border-radius: var(--radius-control); cursor: pointer; border-left: 3px solid transparent; }
+.nb-list button:hover { background: var(--surface-hover); }
+.nb-list button[aria-current="page"] { background: color-mix(in srgb, var(--tab) 14%, var(--color-surface)); border-left-color: var(--tab); }
+.nb-list button:focus-visible { outline: 2px solid var(--color-primary); outline-offset: 1px; }
+.nb-list .grow { display: flex; flex-direction: column; min-width: 0; }
+.nb-title { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.nb-editor { min-width: 0; }
+.nb-page { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+.nb-page-h { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; justify-content: space-between; }
+.nb-title-input { flex: 1 1 240px; min-width: 0; font: 700 var(--text-h2)/1.3 var(--font-heading); border: 1px solid transparent; border-radius: var(--radius-control); padding: 4px 8px; background: transparent; color: var(--color-text); }
+.nb-title-input:hover, .nb-title-input:focus { border-color: var(--card-border-strong); background: var(--color-surface); }
+.nb-paper { --line: 30px; border: 1px solid var(--card-border); border-radius: 4px; box-shadow: var(--shadow-md); background-color: var(--color-surface); }
+.nb-text { display: block; width: 100%; min-height: 70vh; resize: vertical; border: 0; outline: none; background: transparent; color: var(--color-text);
+  font: 400 1rem/var(--line) var(--font-body); padding: calc(var(--line) - 4px) 24px var(--line) 24px; }
+.paper-lined { background-image: linear-gradient(to right, transparent 64px, rgba(168,38,29,0.25) 64px, rgba(168,38,29,0.25) 65px, transparent 65px), repeating-linear-gradient(to bottom, transparent 0, transparent calc(var(--line, 30px) - 1px), var(--divider) calc(var(--line, 30px) - 1px), var(--divider) var(--line, 30px)); background-position: 0 0, 0 4px; }
+.paper-lined .nb-text { padding-left: 80px; }
+.paper-grid { background-image: linear-gradient(var(--divider) 1px, transparent 1px), linear-gradient(90deg, var(--divider) 1px, transparent 1px); background-size: var(--line, 30px) var(--line, 30px); background-position: 0 4px, 0 0; }
+.paper-dotted { background-image: radial-gradient(circle, var(--card-border-strong) 1.2px, transparent 1.5px); background-size: var(--line, 30px) var(--line, 30px); background-position: 0 -11px; }
+.paper-blank { background-image: none; }
+.nb-colors { display: flex; flex-wrap: wrap; gap: 10px; }
+.nb-color { position: relative; cursor: pointer; }
+.nb-color input { position: absolute; opacity: 0; width: 100%; height: 100%; margin: 0; cursor: pointer; }
+.nb-color span { display: block; width: 32px; height: 32px; border-radius: 50%; border: 3px solid var(--color-surface); box-shadow: 0 0 0 1px var(--card-border-strong); }
+.nb-color input:checked + span { box-shadow: 0 0 0 3px var(--color-text); }
+.nb-color input:focus-visible + span { outline: 2px solid var(--color-primary); outline-offset: 3px; }
+.nb-tab-preview { display: flex; padding-top: 4px; }
+.nb-paper-picks { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
+.nb-paper-pick { --line: 12px; display: flex; flex-direction: column; justify-content: flex-end; height: 72px; border: 2px solid var(--card-border-strong); border-radius: var(--radius-control); padding: 6px; cursor: pointer; background-color: var(--color-surface); font-size: var(--text-small); }
+.nb-paper-pick input { position: absolute; opacity: 0; }
+.nb-paper-pick span { background: var(--color-surface); align-self: flex-start; padding: 0 4px; border-radius: 4px; font-weight: 600; }
+.nb-paper-pick:has(input:checked) { border-color: var(--color-primary); box-shadow: 0 0 0 2px var(--color-primary); }
+.nb-paper-pick:has(input:focus-visible) { outline: 2px solid var(--color-primary); outline-offset: 2px; }

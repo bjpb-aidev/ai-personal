@@ -11,7 +11,8 @@ import { longDate } from '../../shared/dates.ts';
 
 type Point = [number, number, number];
 interface Stroke { color: string; width: number; points: Point[] }
-const W = 1000, H = 1414, LINE = 46, MARGIN = 90;
+const W = 1000, H = 1414, LINE = 46, MARGIN = 90, GRID = 40;
+export type { Stroke };
 const INKS: [string, string][] = [['#18201D', 'Black'], ['#1E4D45', 'Spruce'], ['#A8261D', 'Red'], ['#2F6690', 'Blue']];
 const WIDTHS: [number, string][] = [[2, 'Fine'], [3.5, 'Medium'], [6, 'Bold']];
 
@@ -39,15 +40,35 @@ function near(px: number, py: number, s: Stroke, r: number) {
 
 export function InkPage() {
   const me = usePlanMe();
+  const qc = useQueryClient();
   const date = me.data?.today;
   const q = useQuery<{ strokes: Stroke[]; savedAt: string | null }>({ queryKey: ['ink', date], queryFn: () => api.get(`/days/${date}/ink`), enabled: !!date });
   const head = date ? <PageHeader back={['#today', 'Day page']} eyebrow="Handwritten page" title={longDate(date)} /> : null;
   if (!date || q.isLoading) return <>{head}<Skeleton /></>;
   if (q.isError || !q.data) return <>{head}<ErrorState what="the handwritten page" retry={() => q.refetch()} /></>;
-  return <>{head}<InkCanvas key={date} date={date} initial={q.data.strokes} readOnly={date < me.data!.realToday} /></>;
+  return <>{head}<InkCanvas key={date} initial={q.data.strokes} readOnly={date < me.data!.realToday} paper="Lined" label={`Handwritten page for ${longDate(date)}`}
+    onSave={async strokes => { await api.put(`/days/${date}/ink`, { strokes }); qc.invalidateQueries({ queryKey: ['ink', date] }); }} /></>;
 }
 
-function InkCanvas({ date, initial, readOnly }: { date: string; initial: Stroke[]; readOnly: boolean }) {
+export type Paper = 'Lined' | 'Grid' | 'Dotted' | 'Blank';
+
+/** Paper under the ink, in page units. */
+function drawPaper(ctx: CanvasRenderingContext2D, paper: Paper, s: number, line: string) {
+  ctx.strokeStyle = line; ctx.fillStyle = line; ctx.lineWidth = 1;
+  if (paper === 'Lined') {
+    for (let y = LINE * 2; y < H; y += LINE) { ctx.beginPath(); ctx.moveTo(0, y * s); ctx.lineTo(W * s, y * s); ctx.stroke(); }
+    ctx.strokeStyle = 'rgba(168,38,29,0.25)'; ctx.beginPath(); ctx.moveTo(MARGIN * s, 0); ctx.lineTo(MARGIN * s, H * s); ctx.stroke();
+  } else if (paper === 'Grid') {
+    for (let y = GRID; y < H; y += GRID) { ctx.beginPath(); ctx.moveTo(0, y * s); ctx.lineTo(W * s, y * s); ctx.stroke(); }
+    for (let x = GRID; x < W; x += GRID) { ctx.beginPath(); ctx.moveTo(x * s, 0); ctx.lineTo(x * s, H * s); ctx.stroke(); }
+  } else if (paper === 'Dotted') {
+    const r = Math.max(0.8, 1.6 * s);
+    for (let y = GRID; y < H; y += GRID) for (let x = GRID; x < W; x += GRID) { ctx.beginPath(); ctx.arc(x * s, y * s, r, 0, Math.PI * 2); ctx.fill(); }
+  }
+}
+
+/** A page to write or draw on. The caller decides where it is saved (day page, notebook draft page). */
+export function InkCanvas({ initial, readOnly, paper, label, onSave }: { initial: Stroke[]; readOnly: boolean; paper: Paper; label: string; onSave: (strokes: Stroke[]) => Promise<void> }) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const wrap = useRef<HTMLDivElement>(null);
   const [strokes, setStrokes] = useState<Stroke[]>(initial);
@@ -60,19 +81,16 @@ function InkCanvas({ date, initial, readOnly }: { date: string; initial: Stroke[
   const live = useRef<Stroke | null>(null);
   const scale = useRef(1);
   const timer = useRef<number | undefined>(undefined);
-  const qc = useQueryClient(); const { toast } = useToast();
+  const { toast } = useToast();
 
   const redraw = useCallback(() => {
     const c = canvas.current; if (!c) return;
     const ctx = c.getContext('2d')!; const dpr = window.devicePixelRatio || 1; const s = scale.current;
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.clearRect(0, 0, W * s, H * s);
-    // Ruled paper: lines and a margin, drawn under the ink
-    ctx.strokeStyle = getComputedStyle(c).getPropertyValue('--divider') || '#E0E2DD'; ctx.lineWidth = 1;
-    for (let y = LINE * 2; y < H; y += LINE) { ctx.beginPath(); ctx.moveTo(0, y * s); ctx.lineTo(W * s, y * s); ctx.stroke(); }
-    ctx.strokeStyle = 'rgba(168,38,29,0.25)'; ctx.beginPath(); ctx.moveTo(MARGIN * s, 0); ctx.lineTo(MARGIN * s, H * s); ctx.stroke();
+    drawPaper(ctx, paper, s, getComputedStyle(c).getPropertyValue('--divider').trim() || '#E0E2DD');
     for (const st of strokes) drawStroke(ctx, st, s);
     if (live.current) drawStroke(ctx, live.current, s);
-  }, [strokes]);
+  }, [strokes, paper]);
 
   // Size the canvas to its container (sharp on high-DPI screens)
   useEffect(() => {
@@ -93,10 +111,10 @@ function InkCanvas({ date, initial, readOnly }: { date: string; initial: Stroke[
     setStatus('unsaved'); window.clearTimeout(timer.current);
     timer.current = window.setTimeout(async () => {
       setStatus('saving');
-      try { await api.put(`/days/${date}/ink`, { strokes: next }); setStatus('saved'); qc.invalidateQueries({ queryKey: ['ink', date] }); }
+      try { await onSave(next); setStatus('saved'); }
       catch (e) { setStatus('error'); toast(e instanceof Error ? e.message : 'Couldn’t save the page.', 'error'); }
     }, 1200);
-  }, [date, readOnly, qc, toast]);
+  }, [onSave, readOnly, toast]);
   useEffect(() => () => window.clearTimeout(timer.current), []);
   const commit = (next: Stroke[]) => { setStrokes(next); save(next); };
 
@@ -157,7 +175,7 @@ function InkCanvas({ date, initial, readOnly }: { date: string; initial: Stroke[
     </div>}
     {readOnly && <div className="toolbar"><span className="meta"><Ic name="clock" size="sm" /> A past day’s page is view-only.</span></div>}
     <div ref={wrap} className="ink-wrap">
-      <canvas ref={canvas} className={`ink-canvas ${readOnly ? '' : tool}`} role="img" aria-label={`Handwritten page for ${longDate(date)}, ${strokes.length} strokes`}
+      <canvas ref={canvas} className={`ink-canvas ${readOnly ? '' : tool}`} role="img" aria-label={`${label}, ${strokes.length} strokes`}
         onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up} />
     </div>
     <p className="meta" style={{ padding: '8px 16px 12px' }}>Write with a pen, finger or mouse. A pen’s pressure changes the line weight. The page saves itself as you write.</p>

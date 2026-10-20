@@ -1,5 +1,5 @@
 // SVG icon sprite from the mockup (CC-01). Decorative icons are hidden from assistive tech (CC-04).
-export const ICON_SPRITE = `
+export const ICON_SPRITE = `<symbol id="i-book" viewBox="0 0 24 24"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20V3H6.5A2.5 2.5 0 0 0 4 5.5z"/><path d="M4 19.5A2.5 2.5 0 0 0 6.5 22H20v-5"/><path d="M8 7h8M8 11h6"/></symbol>
   <symbol id="i-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></symbol>
   <symbol id="i-layers" viewBox="0 0 24 24"><path d="M12 2 2 7l10 5 10-5-10-5zM2 17l10 5 10-5M2 12l10 5 10-5"/></symbol>
   <symbol id="i-calendar" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/></symbol>
@@ -40,7 +40,7 @@ export const ICON_SPRITE = `
 
 export type IconName = 'sun' | 'layers' | 'calendar' | 'grid' | 'compass' | 'flag' | 'target' | 'badge' | 'heart' | 'users' | 'message' | 'share'
   | 'sprout' | 'aperture' | 'refresh' | 'chart' | 'shield' | 'link' | 'bell' | 'sidebar' | 'search' | 'x' | 'plus' | 'check' | 'alert'
-  | 'info' | 'clock' | 'chev' | 'back' | 'sparkle' | 'inbox' | 'logout' | 'edit' | 'circle' | 'pillar' | 'list';
+  | 'info' | 'clock' | 'chev' | 'back' | 'sparkle' | 'inbox' | 'logout' | 'edit' | 'circle' | 'pillar' | 'list' | 'book';
 
 export function Ic({ name, size }: { name: IconName; size?: 'sm' | 'lg' }) {
   return <svg className={`ic ${size ?? ''}`} aria-hidden="true"><use href={`#i-${name}`} /></svg>;

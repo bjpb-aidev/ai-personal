@@ -185,6 +185,14 @@ const MIGRATIONS: string[] = [
     ${AUDIT_COLS}, UNIQUE(tracker_id, entry_date));
   -- One handwritten page per day, stored as vector strokes (JSON).
   CREATE TABLE ink_page (id TEXT PRIMARY KEY, page_date TEXT NOT NULL UNIQUE, strokes TEXT NOT NULL, ${AUDIT_COLS});
+  `,
+  // ---- Notebook (owner request, 20 Oct 2026): coloured tabs holding typed or handwritten (draft) pages ----
+  `
+  CREATE TABLE notebook_tab (id TEXT PRIMARY KEY, title TEXT NOT NULL, color TEXT NOT NULL, sort_order INTEGER NOT NULL, ${AUDIT_COLS});
+  CREATE TABLE notebook_page (id TEXT PRIMARY KEY, tab_id TEXT NOT NULL REFERENCES notebook_tab(id), title TEXT NOT NULL,
+    kind TEXT NOT NULL CHECK (kind IN ('Typed','Draft')), paper TEXT NOT NULL CHECK (paper IN ('Lined','Grid','Dotted','Blank')),
+    body TEXT NOT NULL DEFAULT '', strokes TEXT NOT NULL DEFAULT '[]', sort_order INTEGER NOT NULL, ${AUDIT_COLS});
+  CREATE INDEX notebook_page_tab ON notebook_page(tab_id, sort_order);
   `
 ];
 
