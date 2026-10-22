@@ -94,6 +94,8 @@ The installer isn't code-signed, so Windows SmartScreen may show a warning the f
 | Daily Tracker | Track what you choose (yes/no, a number with a unit, or a few words) on Today. Values are kept but never scored. Archive a tracker and its past values stay |
 | Handwritten page | One ruled page per day for a pen, finger or mouse, with pen pressure, four inks, three widths, a stroke eraser, undo and redo, and automatic saving |
 | Notebook | Below Planner in the rail. Notes that don't belong to a day, kept under coloured tabs (eight colours; rename, recolour and reorder). Each page is Typed (typing on the paper) or Draft (pen, finger or mouse, with the same tools as the handwritten page), on lined, grid, dotted or blank paper. Pages save automatically and can move to another tab |
+| Daily quote | On Today, under the date. Type a quote and its author; it saves as you type and is kept against the calendar day, so it shows again on that day every year. Each year can add its own quote; the newest shows first, with earlier years under "Also on this day". Works on any day, past or future. Outside leap years, 28 Feb also shows 29 Feb quotes |
+| Scrolling | Slim scrollbars in the theme colours (no Windows arrow buttons); the planner's date bar stays in view while scrolling; a Back to top button appears on long pages; smooth scrolling unless the system asks for reduced motion. Fixed a stray scrollbar on the planner tab row |
 
 **Mentor companion:** a conversation (D-046) that asks a clarifying question when it lacks context, names the principle behind each suggestion, and offers a next step that you confirm. Conversations and turns are kept for audit.
 
@@ -148,8 +150,9 @@ These are open decisions. Each choice below can be changed later.
 - **D-031, D-038, sign-in:** one local user and no sign-in. The server listens on 127.0.0.1 only.
 - **D-036, week and time zone:** the week starts on Monday and "today" uses Asia/Singapore. Both are stored on the user record.
 - **D-039, adding people:** people are added inline, from a picker with "Add a person…", in every form that names someone.
-- **D-032, deleting:** nothing can be deleted by hand. Tasks are removed by status, and roles are made inactive. The Notebook is the exception: tabs and pages can be deleted after a confirmation, and deleting a tab deletes its pages. Each delete is audited.
+- **D-032, deleting:** nothing can be deleted by hand. Tasks are removed by status, and roles are made inactive. The Notebook is the exception: tabs and pages can be deleted after a confirmation, and deleting a tab deletes its pages. Each delete is audited. Daily quotes are the same: they can be deleted after a confirmation.
 - **D-035, older records with newer ones attached:** a record past 7 years is kept while a younger record still refers to it, and is deleted in the first run after that younger record goes. Nothing is ever left pointing at a deleted record. The planner user record itself is never deleted.
+- **Daily quotes and retention:** quotes are never deleted by the 7-year retention run, because they exist to come back every year (owner decision, 22 Oct 2026).
 - **D-033, date navigation:** included (20 Oct 2026). Past days are read-only for planning: outcome, tasks, notes, tracker and handwriting. A missed daily review can still be saved. Future days can be planned ahead. The viewed date lasts for the browser session and follows the real today again when you return to it.
 - **D-040, event copies:** each retrieval updates the stored copy of an event rather than adding a new one, and every retrieval is audited. Events that disappear from a feed are kept but no longer shown. Disconnecting keeps the copies too.
 - **D-041, conversation parties:** one party per preparation. The data model allows more.

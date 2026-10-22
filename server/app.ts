@@ -12,6 +12,7 @@ import * as rev from './services/reviews.ts';
 import { evidence } from './services/evidence.ts';
 import * as pages from './services/pages.ts';
 import * as nb from './services/notebook.ts';
+import * as quotes from './services/quotes.ts';
 import { ValidationError } from './http.ts';
 import type { MentorProvider } from './mentor/provider.ts';
 import * as rel from './services/relationships.ts';
@@ -152,6 +153,11 @@ export function createApp(db: Db, provider: MentorProvider, opts: { fetcher?: Fe
   r.get('/months/:month/calendar', handle(req => pages.monthGrid(db, p(req.params.month))));
 
   // Notebook: coloured tabs with typed or draft pages
+  // Daily quote: any day, past or future, since a quote isn't part of the plan.
+  r.get('/days/:date/quotes', handle(req => quotes.quotesForDay(db, p(req.params.date))));
+  r.post('/quotes', handle(req => ({ id: quotes.saveForDay(db, req.body) })));
+  r.put('/quotes/:id', handle(req => ({ id: quotes.updateQuote(db, p(req.params.id), req.body) })));
+  r.delete('/quotes/:id', handle(req => quotes.deleteQuote(db, p(req.params.id))));
   r.get('/notebook', handle(() => ({ tabs: nb.listNotebook(db), colors: nb.TAB_COLORS })));
   r.post('/notebook/tabs', handle(req => ({ id: nb.saveTab(db, req.body) })));
   r.put('/notebook/tabs/:id', handle(req => ({ id: nb.saveTab(db, req.body, p(req.params.id)) })));

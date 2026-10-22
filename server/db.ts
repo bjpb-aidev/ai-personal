@@ -193,6 +193,11 @@ const MIGRATIONS: string[] = [
     kind TEXT NOT NULL CHECK (kind IN ('Typed','Draft')), paper TEXT NOT NULL CHECK (paper IN ('Lined','Grid','Dotted','Blank')),
     body TEXT NOT NULL DEFAULT '', strokes TEXT NOT NULL DEFAULT '[]', sort_order INTEGER NOT NULL, ${AUDIT_COLS});
   CREATE INDEX notebook_page_tab ON notebook_page(tab_id, sort_order);
+  `,
+  // ---- Daily quote (owner request, 22 Oct 2026): one quote per calendar day per year, shown again on that day every year ----
+  `
+  CREATE TABLE daily_quote (id TEXT PRIMARY KEY, month_day TEXT NOT NULL, year INTEGER NOT NULL, text TEXT NOT NULL, author TEXT, ${AUDIT_COLS},
+    UNIQUE (month_day, year));
   `
 ];
 

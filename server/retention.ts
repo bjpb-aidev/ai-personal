@@ -3,8 +3,11 @@
 // in the first run after its last child is gone. This never leaves an orphaned reference. Runs are safe to repeat.
 import type { Db, Row } from './db.ts';
 
-/** The single planner user owns everything and isn't a dated record; it is never deleted. */
-const KEEP = new Set(['planner_user']);
+/**
+ * Never deleted: the single planner user, which owns everything and isn't a dated record; and daily quotes, which exist to
+ * come back on the same day every year (owner decision, 22 Oct 2026).
+ */
+const KEEP = new Set(['planner_user', 'daily_quote']);
 
 export function retentionCutoff(now: Date) {
   const c = new Date(Date.UTC(now.getUTCFullYear() - 7, now.getUTCMonth(), now.getUTCDate()));

@@ -9,6 +9,7 @@ import { useCalendar, useDay, useExternal, useRefresh, useRetrieveOnOpen } from 
 import { usePlanMe } from '../lib/viewdate.tsx';
 import { Freshness, srcShort } from './external.tsx';
 import { DailyTracker } from './tracker.tsx';
+import { DailyQuote } from './quote.tsx';
 import { MiniCalendars } from '../ui/minical.tsx';
 import { href } from '../lib/router.tsx';
 import { askMentor } from '../mentor/Companion.tsx';
@@ -90,6 +91,7 @@ export function TodayPage() {
           {(!past || d.plan.id) && <a className="btn btn-outline sm" href="#review-day">Daily review</a>}
           {!past && <a className="btn btn-primary sm" href={d.plan.id ? '#new-task' : '#edit-outcome'}><Ic name="plus" size="sm" /> Add task</a>}</div>
       </div>
+      <DailyQuote date={date} />
       <MiniCalendars date={date} today={realToday} />
       {past && <div className="past-banner"><Ic name="clock" size="sm" /> You’re looking at a past day. It’s read-only; what you recorded is kept for your reviews.{!d.reviewed && d.plan.id ? ' You can still save its daily review.' : ''}</div>}
       {!past && !isToday && <div className="past-banner"><Ic name="calendar" size="sm" /> Planning ahead for {FULLDAY[x.getDay()]} {x.getDate()} {MON[x.getMonth()]}.</div>}

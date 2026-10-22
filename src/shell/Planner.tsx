@@ -11,6 +11,7 @@ import { useRefresh } from '../lib/queries.ts';
 import { store } from './Shell.tsx';
 import { Companion } from '../mentor/Companion.tsx';
 import { DateNav, GRAIN } from './DateNav.tsx';
+import { smooth } from './Shell.tsx';
 import { useViewDate } from '../lib/viewdate.tsx';
 import { usePending } from '../mentor/suggestions.tsx';
 import { FULLDAY, FULLMON, isoWeek } from '../../shared/dates.ts';
@@ -46,7 +47,7 @@ export function Planner({ route, children }: { route: string; children: ReactNod
   const [capture, setCapture] = useState(false);
   useEffect(() => { store.set('mc-mentor', open ? '1' : '0'); }, [open]);
   useEffect(() => {
-    const onOpen = () => { setOpen(true); setTimeout(() => document.getElementById('companion')?.scrollIntoView({ block: 'nearest' })); };
+    const onOpen = () => { setOpen(true); setTimeout(() => document.getElementById('companion')?.scrollIntoView({ block: 'nearest', behavior: smooth() })); };
     window.addEventListener('mc:mentor', onOpen);
     return () => window.removeEventListener('mc:mentor', onOpen);
   }, []);

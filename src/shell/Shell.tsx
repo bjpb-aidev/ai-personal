@@ -11,6 +11,9 @@ const store = {
 };
 export { store };
 
+/** Smooth scrolling, unless the person has asked their system for reduced motion. */
+export const smooth = (): ScrollBehavior => window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth';
+
 const NAV: { cluster: string; items: { r: string; label: string; icon: IconName }[] }[] = [
   { cluster: 'Workspace', items: [{ r: 'today', label: 'Planner', icon: 'layers' }, { r: 'notebook', label: 'Notebook', icon: 'book' }] },
   { cluster: 'Compliance', items: [{ r: 'audit', label: 'Audit Trail', icon: 'shield' }] },
@@ -37,6 +40,7 @@ export function Shell({ active, children }: { active: 'today' | 'notebook' | 'au
   const [pop, setPop] = useState<null | 'bell' | 'profile'>(null);
   const me = useMe();
   const canvas = useRef<HTMLElement>(null);
+  const [scrolled, setScrolled] = useState(false);
 
   useEffect(() => { applyTheme(theme); store.set('mc-theme', theme); }, [theme]);
   useEffect(() => { if (!narrow()) store.set('mc-rail', collapsed ? '1' : '0'); }, [collapsed]);
@@ -48,6 +52,15 @@ export function Shell({ active, children }: { active: 'today' | 'notebook' | 'au
     document.addEventListener('mousedown', close); document.addEventListener('keydown', close);
     return () => { document.removeEventListener('mousedown', close); document.removeEventListener('keydown', close); };
   }, [pop]);
+
+  // "Back to top" appears once the page has scrolled about a screen down.
+  useEffect(() => {
+    const el = canvas.current; if (!el) return;
+    const onScroll = () => setScrolled(el.scrollTop > Math.min(600, el.clientHeight * 0.75));
+    el.addEventListener('scroll', onScroll, { passive: true });
+    return () => el.removeEventListener('scroll', onScroll);
+  }, []);
+  const toTop = () => { canvas.current?.scrollTo({ top: 0, behavior: smooth() }); canvas.current?.focus({ preventScroll: true }); };
 
   const name = me.data?.displayName ?? '';
   return <div className={`app ${collapsed ? 'collapsed' : ''}`} id="app">
@@ -81,6 +94,7 @@ export function Shell({ active, children }: { active: 'today' | 'notebook' | 'au
         </div>}
       </header>
       <main className="canvas" id="canvas" tabIndex={-1} ref={canvas}><div className="canvas-inner">{children}</div></main>
+      {scrolled && <button className="to-top" onClick={toTop} aria-label="Back to top" title="Back to top"><Ic name="chev" /></button>}
     </div>
   </div>;
 }
