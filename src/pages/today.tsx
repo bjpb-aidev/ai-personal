@@ -10,6 +10,7 @@ import { usePlanMe } from '../lib/viewdate.tsx';
 import { Freshness, srcShort } from './external.tsx';
 import { DailyTracker } from './tracker.tsx';
 import { DailyQuote } from './quote.tsx';
+import { useDragDrop } from '../ui/dnd.tsx';
 import { MiniCalendars } from '../ui/minical.tsx';
 import { href } from '../lib/router.tsx';
 import { askMentor } from '../mentor/Companion.tsx';
@@ -39,6 +40,8 @@ export function TodayPage() {
   const [dialog, setDialog] = useState<{ task: Action; kind: StatusDialogKind } | null>(null);
   const [menu, setMenu] = useState<Action | null>(null);
   const [place, setPlace] = useState<Action | null>(null);
+  // Drag a task between quadrants, or onto "Not placed yet" to take it out (owner request, 23 Oct 2026).
+  const dnd = useDragDrop<Action>((t, target) => moveTo(t, target === 'none' ? null : target));
   const [fold, setFold] = useState({ notes: false, matrix: false });
   const pending = usePending();
   const overlapCards = (pending.data?.cards ?? []).filter(c => c.kind === 'adjustment' && c.date === date);
@@ -191,16 +194,18 @@ export function TodayPage() {
       <details className="fold" open={fold.matrix} onToggle={e => setFold(f => ({ ...f, matrix: (e.target as HTMLDetailsElement).open }))}>
         <summary>Time Matrix{placements.length ? ` · ${placements.length} placement suggestion${placements.length > 1 ? 's' : ''}` : ''}</summary>
         <div className="actions" style={{ margin: '4px 0' }}><button className="btn btn-ghost sm" onClick={() => askMentor(tasks.find(isOpen)?.description ?? 'Today')}><Ic name="sparkle" size="sm" /> Ask the mentor</button></div>
-        <p className="meta">Quadrants are optional guidance alongside your A–B–C priorities.{!past && tasks.length > 0 ? ' Select a task to move it to another quadrant.' : ''}</p>
-        <div className="matrix">{QUADS.map(([q, label, resp]) => <div key={q} className={`quad ${q === 'II' ? 'q2' : ''}`}>
+        <p className="meta">Quadrants are optional guidance alongside your A–B–C priorities.{!past && tasks.length > 0 ? ' Drag a task to another quadrant, or select it for more choices.' : ''}</p>
+        <div className={`matrix ${dnd.dragging ? 'dnd-active' : ''}`}>{QUADS.map(([q, label, resp]) => <div key={q} className={`quad ${q === 'II' ? 'q2' : ''}`} {...(past ? {} : dnd.target(q))}>
           <h5><span>Quadrant {q}</span><span className="muted">{resp}</span></h5><span className="meta">{label}</span>
           {tasks.filter(t => t.quadrant === q).map(t => past ? <span key={t.id} className="t">{t.description}</span>
-            : <button key={t.id} className={`quad-item ${t.status === 'Completed' || t.status === 'Removed' ? 'struck' : ''}`} onClick={() => setPlace(t)} aria-haspopup="dialog"
+            : <button key={t.id} className={`quad-item ${t.status === 'Completed' || t.status === 'Removed' ? 'struck' : ''}`} {...dnd.item(t, t.description, () => setPlace(t))} aria-haspopup="dialog"
               aria-label={`${t.description}, quadrant ${q}. Move or edit`}>{t.description}</button>)}
           {!tasks.some(t => t.quadrant === q) && <span className="meta">—</span>}
           {!past && d.plan.id && <a className="quad-add" href={href('new-task', { quadrant: q })} aria-label={`Add a task to quadrant ${q}`}><Ic name="plus" size="sm" /> Add</a>}</div>)}</div>
-        {!past && tasks.some(t => !t.quadrant && isOpen(t)) && <div className="unplaced"><span className="meta">Not placed yet:</span>
-          {tasks.filter(t => !t.quadrant && isOpen(t)).map(t => <button key={t.id} className="chip" onClick={() => setPlace(t)} aria-haspopup="dialog" aria-label={`Place ${t.description} in a quadrant`}>{t.description}</button>)}</div>}
+        {!past && (dnd.dragging || tasks.some(t => !t.quadrant && isOpen(t))) && <div className={`unplaced ${dnd.dragging ? 'dnd-active' : ''}`} {...dnd.target('none')}><span className="meta">Not placed yet:</span>
+          {tasks.filter(t => !t.quadrant && isOpen(t)).map(t => <button key={t.id} className="chip" {...dnd.item(t, t.description, () => setPlace(t))} aria-haspopup="dialog" aria-label={`Place ${t.description} in a quadrant`}>{t.description}</button>)}
+          {dnd.dragging && <span className="meta">Drop here to take a task out of the matrix</span>}</div>}
+        {dnd.ghost}
         {!past && !d.plan.id && <p className="meta">Set the day’s main outcome first, then add tasks to the matrix.</p>}
         {placements.length > 0 && <p className="meta">{placements.length} placement suggestion{placements.length > 1 ? 's are' : ' is'} waiting for your decision.</p>}
         {placements.map(c => <SuggestionCardView key={c.id} card={c} showWhere={false} />)}
