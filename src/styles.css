@@ -600,3 +600,31 @@ fieldset.field { border: 0; padding: 0; margin: 0; }
 .quote-edit-row input { flex: 1 1 200px; min-width: 0; }
 .quote-edit.invalid { border-color: var(--color-danger); }
 .quote-err { margin: 0; display: flex; gap: 4px; align-items: center; font-size: var(--text-xs); font-weight: 600; color: var(--badge-danger-fg); }
+
+/* Quote text size (A− / A+), remembered on this device */
+.quote.qs-0 blockquote { font-size: var(--text-body); }
+.quote.qs-1 blockquote { font-size: var(--text-h4); }
+.quote.qs-2 blockquote { font-size: var(--text-h1); }
+.quote.qs-3 blockquote { font-size: var(--text-display); }
+.quote.qs-4 blockquote { font-size: 2rem; line-height: 1.3; }
+.quote-size { display: inline-flex; gap: 2px; align-items: center; border: 1px solid var(--card-border-strong); border-radius: var(--radius-control); }
+.quote-size .icon-btn { width: 32px; height: 28px; font: 700 var(--text-small) var(--font-body); color: var(--color-text); }
+.quote-size .icon-btn:disabled { opacity: .4; cursor: default; }
+
+/* Daily notes: Edit beside each note */
+.note-row { display: flex; gap: 8px; align-items: flex-start; justify-content: space-between; }
+.note-txt { min-width: 0; overflow-wrap: anywhere; }
+.note-row .btn { flex: none; margin-top: -4px; }
+
+/* Time Matrix: tasks are buttons (move or edit), Add in each quadrant, and the tasks not placed yet */
+.quad-item { text-align: left; font: 400 var(--text-small)/1.35 var(--font-body); color: var(--color-text); background: var(--color-surface); border: 1px solid var(--card-border); border-radius: 6px; padding: 4px 8px; cursor: pointer; overflow-wrap: anywhere; }
+.quad-item:hover { border-color: var(--color-primary); }
+.quad-item.struck { text-decoration: line-through; color: var(--color-text-muted); }
+.quad-add { margin-top: auto; align-self: flex-start; display: inline-flex; gap: 4px; align-items: center; font: 600 var(--text-xs) var(--font-body); color: var(--color-primary); text-decoration: none; padding: 2px 0; }
+.quad-add:hover { text-decoration: underline; }
+.unplaced { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-top: 8px; }
+.unplaced .chip { cursor: pointer; background: var(--color-surface); max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.qpick .btn { height: auto; min-height: 40px; padding-block: 6px; white-space: normal; text-align: left; }
+.qpick .btn > span { display: flex; flex-direction: column; gap: 1px; }
+.qpick .btn[aria-pressed="true"] { border-color: var(--color-primary); }
+@media (max-width: 640px) { .quad h5 { flex-direction: column; gap: 0; } .quad { padding: 8px; } }

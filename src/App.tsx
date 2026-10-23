@@ -83,8 +83,8 @@ function Page({ name, params }: { name: string; params: Record<string, string> }
     case 'edit-week': return <F.WeekFocusForm />;
     case 'new-bigrock': return <F.BigRockForm />;
     case 'edit-outcome': return <F.OutcomeForm />;
-    case 'new-task': return <F.TaskForm id={params.id} list={params.list} />;
-    case 'new-note': return <F.NoteForm />;
+    case 'new-task': return <F.TaskForm id={params.id} list={params.list} quadrant={params.quadrant} />;
+    case 'new-note': return <F.NoteForm id={params.id} />;
     case 'new-entry': return <F.EntryForm params={params} />;
     case 'edit-entry': return <F.EntryForm id={params.id} params={params} />;
     default: return <NotFound />;
@@ -99,7 +99,8 @@ function Routed() {
   const { route, pending, resolvePending } = useRouter();
   const { name, params } = route;
   useEffect(() => {
-    document.title = `${TITLES[name] ?? 'My Compass'} · My Compass`;
+    const t = TITLES[name] ?? 'My Compass';
+    document.title = `${params.id && name.startsWith('new-') ? t.replace(/^New /, 'Edit ') : t} · My Compass`;
     document.getElementById('canvas')?.scrollTo(0, 0);
   }, [name, params.id]);
   // "#mentor" opens the companion instead of navigating away (CC-07).

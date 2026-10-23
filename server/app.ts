@@ -71,9 +71,11 @@ export function createApp(db: Db, provider: MentorProvider, opts: { fetcher?: Fe
   r.get('/actions/:id', handle(req => plan.getAction(db, p(req.params.id))));
   r.post('/actions', handle(req => { if (req.body?.planFor !== 'month') notPast(req.body?.date); return { id: plan.createAction(db, req.body) }; }));
   r.put('/actions/:id', handle(req => { if (req.body?.planFor !== 'month') notPast(req.body?.date); return plan.updateAction(db, p(req.params.id), req.body); }));
+  r.put('/actions/:id/quadrant', handle(req => { notPast(plan.getAction(db, p(req.params.id)).dailyPlanDate); return plan.setQuadrant(db, p(req.params.id), req.body); }));
   r.post('/actions/:id/status', handle(req => plan.setStatus(db, p(req.params.id), req.body)));
   r.post('/capture', handle(req => plan.capture(db, req.body)));
   r.post('/notes', handle(req => { notPast(req.body?.date); return { id: plan.saveNote(db, req.body) }; }));
+  r.put('/notes/:id', handle(req => { notPast(plan.noteDate(db, p(req.params.id))); return { id: plan.updateNote(db, p(req.params.id), req.body) }; }));
 
   // M3 — Native calendar
   r.get('/calendar', handle(req => cal.listEntries(db, p(req.query.from), p(req.query.to))));

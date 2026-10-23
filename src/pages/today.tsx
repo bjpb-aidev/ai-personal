@@ -38,6 +38,7 @@ export function TodayPage() {
   const { toast } = useToast();
   const [dialog, setDialog] = useState<{ task: Action; kind: StatusDialogKind } | null>(null);
   const [menu, setMenu] = useState<Action | null>(null);
+  const [place, setPlace] = useState<Action | null>(null);
   const [fold, setFold] = useState({ notes: false, matrix: false });
   const pending = usePending();
   const overlapCards = (pending.data?.cards ?? []).filter(c => c.kind === 'adjustment' && c.date === date);
@@ -68,6 +69,12 @@ export function TodayPage() {
       await refresh();
       toast(on ? (kind === 'deposit' ? 'Deposit marked as made.' : 'Renewal marked as done.') : 'Marked as not done.');
     } catch { toast('Couldn’t save that.', 'error'); }
+  }
+  async function moveTo(t: Action, quadrant: string | null) {
+    setPlace(null);
+    if ((t.quadrant ?? null) === quadrant) return;
+    try { await api.put(`/actions/${t.id}/quadrant`, { quadrant }); await refresh(); toast(quadrant ? `Placed in quadrant ${quadrant}.` : 'Taken out of the Time Matrix.'); }
+    catch (e) { toast(e instanceof Error ? e.message : 'Couldn’t move the task.', 'error'); }
   }
   async function pull(t: Action) {
     try { await api.post(`/days/${date}/pull/${t.id}`); await refresh(); toast('Added to today’s list.'); }
@@ -175,23 +182,39 @@ export function TodayPage() {
       <details className="fold" open={fold.notes} onToggle={e => setFold(f => ({ ...f, notes: (e.target as HTMLDetailsElement).open }))}>
         <summary>Daily notes &amp; decisions ({d.notes.length})</summary>
         {!past && <div className="actions" style={{ margin: '4px 0' }}><a className="btn btn-ghost sm" href="#new-note"><Ic name="plus" size="sm" /> Add note</a></div>}
-        {d.notes.length ? <ul className="ruled-list">{d.notes.map(n => <li key={n.id}>{n.text}{' '}
-          <span className="meta">{n.owner ? `· ${n.owner} ` : ''}{n.followUp ? `· follow up ${shortDate(n.followUp)} ` : ''}· {n.linkLabel}</span></li>)}<li aria-hidden="true" /></ul>
+        {d.notes.length ? <ul className="ruled-list">{d.notes.map(n => <li key={n.id} className="note-row">
+          <span className="note-txt">{n.text}{n.reason ? <span className="muted"> — {n.reason}</span> : null}{' '}
+            <span className="meta">{n.owner ? `· ${n.owner} ` : ''}{n.followUp ? `· follow up ${shortDate(n.followUp)} ` : ''}· {n.linkLabel}</span></span>
+          {!past && <a className="btn btn-ghost sm" href={href('new-note', { id: n.id })} aria-label={`Edit note: ${n.text}`}><Ic name="edit" size="sm" /> Edit</a>}</li>)}<li aria-hidden="true" /></ul>
           : <p className="meta">No notes today. Capture decisions as they happen.</p>}
       </details>
       <details className="fold" open={fold.matrix} onToggle={e => setFold(f => ({ ...f, matrix: (e.target as HTMLDetailsElement).open }))}>
         <summary>Time Matrix{placements.length ? ` · ${placements.length} placement suggestion${placements.length > 1 ? 's' : ''}` : ''}</summary>
         <div className="actions" style={{ margin: '4px 0' }}><button className="btn btn-ghost sm" onClick={() => askMentor(tasks.find(isOpen)?.description ?? 'Today')}><Ic name="sparkle" size="sm" /> Ask the mentor</button></div>
-        <p className="meta">Quadrants are optional guidance alongside your A–B–C priorities.</p>
+        <p className="meta">Quadrants are optional guidance alongside your A–B–C priorities.{!past && tasks.length > 0 ? ' Select a task to move it to another quadrant.' : ''}</p>
         <div className="matrix">{QUADS.map(([q, label, resp]) => <div key={q} className={`quad ${q === 'II' ? 'q2' : ''}`}>
           <h5><span>Quadrant {q}</span><span className="muted">{resp}</span></h5><span className="meta">{label}</span>
-          {tasks.filter(t => t.quadrant === q).map(t => <span key={t.id} className="t">{t.description}</span>)}
-          {!tasks.some(t => t.quadrant === q) && <span className="meta">—</span>}</div>)}</div>
+          {tasks.filter(t => t.quadrant === q).map(t => past ? <span key={t.id} className="t">{t.description}</span>
+            : <button key={t.id} className={`quad-item ${t.status === 'Completed' || t.status === 'Removed' ? 'struck' : ''}`} onClick={() => setPlace(t)} aria-haspopup="dialog"
+              aria-label={`${t.description}, quadrant ${q}. Move or edit`}>{t.description}</button>)}
+          {!tasks.some(t => t.quadrant === q) && <span className="meta">—</span>}
+          {!past && d.plan.id && <a className="quad-add" href={href('new-task', { quadrant: q })} aria-label={`Add a task to quadrant ${q}`}><Ic name="plus" size="sm" /> Add</a>}</div>)}</div>
+        {!past && tasks.some(t => !t.quadrant && isOpen(t)) && <div className="unplaced"><span className="meta">Not placed yet:</span>
+          {tasks.filter(t => !t.quadrant && isOpen(t)).map(t => <button key={t.id} className="chip" onClick={() => setPlace(t)} aria-haspopup="dialog" aria-label={`Place ${t.description} in a quadrant`}>{t.description}</button>)}</div>}
+        {!past && !d.plan.id && <p className="meta">Set the day’s main outcome first, then add tasks to the matrix.</p>}
         {placements.length > 0 && <p className="meta">{placements.length} placement suggestion{placements.length > 1 ? 's are' : ' is'} waiting for your decision.</p>}
         {placements.map(c => <SuggestionCardView key={c.id} card={c} showWhere={false} />)}
       </details>
     </section>
 
+    {place && <Modal title="Place in the Time Matrix" onClose={() => setPlace(null)} footer={<button className="btn btn-ghost" onClick={() => setPlace(null)}>Close</button>}>
+      <p className="muted">{place.description}</p>
+      <div className="menu-list qpick" role="group" aria-label="Quadrant">
+        {QUADS.map(([q, label, resp]) => <button key={q} className={`btn ${place.quadrant === q ? 'btn-outline' : 'btn-ghost'}`} aria-pressed={place.quadrant === q} onClick={() => moveTo(place, q)}>
+          <span><strong>Quadrant {q} · {resp}</strong><span className="meta">{label}</span></span></button>)}
+        <button className={`btn ${!place.quadrant ? 'btn-outline' : 'btn-ghost'}`} aria-pressed={!place.quadrant} onClick={() => moveTo(place, null)}><Ic name="x" size="sm" /> Not placed</button>
+        <a className="btn btn-ghost" href={href('new-task', { id: place.id })} onClick={() => setPlace(null)}><Ic name="edit" size="sm" /> Edit task…</a>
+      </div></Modal>}
     {menu && <Modal title="Task actions" onClose={() => setMenu(null)} footer={<button className="btn btn-ghost" onClick={() => setMenu(null)}>Close</button>}>
       <p className="muted">{menu.description}</p>
       <div className="menu-list">

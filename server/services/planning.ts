@@ -282,7 +282,8 @@ export function saveOutcome(db: Db, date: string, body: Row) {
   });
 }
 
-export function saveNote(db: Db, body: Row) {
+/** Validates the note form (SCR-025); shared by add and edit. */
+function noteValues(db: Db, body: Row) {
   const note = text(body.text);
   const link = text(body.link) ?? '';
   const [kind, ref] = link.split(':');
@@ -291,9 +292,37 @@ export function saveNote(db: Db, body: Row) {
     c.fail('link', 'Choose the task or Big Rock this note belongs to.');
   if (text(body.followUp) && !isDate(body.followUp)) c.fail('followUp', 'Enter a valid date.');
   c.done();
-  return db.tx(() => db.insert('daily_note', {
+  return {
     note_text: note, reason: text(body.reason), owner: text(body.owner), follow_up_date: text(body.followUp),
-    action_id: kind === 'action' ? ref : null, big_rock_id: kind === 'bigrock' ? ref : null,
-    note_date: isDate(body.date) ? body.date : today(db)
-  }));
+    action_id: kind === 'action' ? ref : null, big_rock_id: kind === 'bigrock' ? ref : null
+  };
+}
+
+export function saveNote(db: Db, body: Row) {
+  const values = noteValues(db, body);
+  return db.tx(() => db.insert('daily_note', { ...values, note_date: isDate(body.date) ? body.date : today(db) }));
+}
+
+/** The day a note belongs to; edits follow that day's read-only rule. */
+export function noteDate(db: Db, id: string) {
+  const n = db.get<Row>('SELECT note_date FROM daily_note WHERE id = ?', id);
+  if (!n) throw new NotFoundError('Note');
+  return n.note_date as string;
+}
+
+/** Edit a note or decision (owner request, 23 Oct 2026). It stays on its day. */
+export function updateNote(db: Db, id: string, body: Row) {
+  const values = noteValues(db, body);
+  return db.tx(() => { noteDate(db, id); db.update('daily_note', id, values); return id; });
+}
+
+/** Place a task in a Time Matrix quadrant, or take it out (null), from the matrix on Today (owner request, 23 Oct 2026). */
+export function setQuadrant(db: Db, id: string, body: Row) {
+  const quadrant = text(body.quadrant);
+  new Check().oneOf('quadrant', quadrant, QUADRANT, 'Choose a quadrant.').done();
+  return db.tx(() => {
+    const a = getAction(db, id);
+    db.update('action', id, { time_matrix_quadrant: quadrant });
+    db.audit('Placement change', quadrant ? `“${a.description}” placed in quadrant ${quadrant}` : `“${a.description}” taken out of the Time Matrix`, 'F11');
+  });
 }

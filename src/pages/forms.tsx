@@ -224,7 +224,7 @@ function OutcomeInner({ date, rocks, initial }: { date: string; rocks: [string, 
 }
 
 // ---------- SCR-023 New task / Organise a task ----------
-export function TaskForm({ id, list }: { id?: string; list?: string }) {
+export function TaskForm({ id, list, quadrant }: { id?: string; list?: string; quadrant?: string }) {
   const me = usePlanMe(); const day = useDay(me.data?.today); const action = useAction(id);
   return <Loaded qs={id ? [me, day, action] : [me, day]} what="the task">{() => {
     const a = action.data;
@@ -232,7 +232,7 @@ export function TaskForm({ id, list }: { id?: string; list?: string }) {
     const nextSeq = (p: string) => String(Math.max(0, ...day.data!.tasks.filter(t => t.priority === p).map(t => t.sequence ?? 0)) + 1);
     return <TaskInner me={me.data!} id={id} hasDayPlan={!!day.data!.plan.id} nextSeq={nextSeq}
       rocks={day.data!.bigRocks.map(b => [b.id, b.title] as [string, string])}
-      initial={{ description: a?.description ?? '', planFor: a?.captured ? 'day' : planFor, priority: a?.priority ?? '', sequence: a?.sequence ? String(a.sequence) : '', bigRockId: a?.bigRockId ?? '', quadrant: a?.quadrant ?? '', planningResponse: a?.planningResponse ?? '' }} />;
+      initial={{ description: a?.description ?? '', planFor: a?.captured ? 'day' : planFor, priority: a?.priority ?? '', sequence: a?.sequence ? String(a.sequence) : '', bigRockId: a?.bigRockId ?? '', quadrant: a?.quadrant ?? (quadrant && (QUADRANT as readonly string[]).includes(quadrant) ? quadrant : ''), planningResponse: a?.planningResponse ?? '' }} />;
   }}</Loaded>;
 }
 type TaskValues = Record<'description' | 'planFor' | 'priority' | 'sequence' | 'bigRockId' | 'quadrant' | 'planningResponse', string>;
@@ -257,27 +257,34 @@ function TaskInner({ me, id, hasDayPlan, nextSeq, rocks, initial }: { me: Me; id
     <Select f={form.field('priority')} label="Priority" required={form.values.planFor === 'day'} options={[['A', 'A — vital'], ['B', 'B — important'], ['C', 'C — optional']]} placeholder="Choose…" />
     <TextField f={form.field('sequence')} label="Sequence" type="number" help={form.values.priority ? `Leave empty for ${form.values.priority}${nextSeq(form.values.priority)}.` : 'Order within its priority (1, 2, 3…).'} />
     <Select f={form.field('bigRockId')} label="Big Rock it advances" options={rocks} placeholder={rocks.length ? 'None' : 'No Big Rocks this week'} />
-    <details><summary>More options</summary><div className="form" style={{ marginTop: 12 }}>
+    <details open={!!initial.quadrant}><summary>More options</summary><div className="form" style={{ marginTop: 12 }}>
       <Select f={form.field('quadrant')} label="Time Matrix quadrant" options={QUADRANT.map(q => [q, `Quadrant ${q}`] as [string, string])} placeholder="Not placed" />
       <TextField f={form.field('planningResponse')} label="Planning response" help="E.g. do, schedule and protect, redirect, reduce." />
     </div></details>
   </FormPage>;
 }
 
-// ---------- SCR-025 New note ----------
-export function NoteForm() {
+// ---------- SCR-025 New and edit note ----------
+export function NoteForm({ id }: { id?: string }) {
   const me = usePlanMe(); const day = useDay(me.data?.today);
   return <Loaded qs={[me, day]} what="today’s plan">{() => {
     const links = [...day.data!.tasks.map(t => [`action:${t.id}`, `Task: ${t.description}`] as [string, string]), ...day.data!.bigRocks.map(b => [`bigrock:${b.id}`, `Big Rock: ${b.title}`] as [string, string])];
-    return <NoteInner date={me.data!.today} links={links} />;
+    const n = id ? day.data!.notes.find(x => x.id === id) : undefined;
+    if (id && !n) return <div className="state"><h4>Note not found</h4><p>It may belong to another day. Go to that day on Today and choose Edit there.</p><a className="btn btn-primary" href="#today">Back to Today</a></div>;
+    const initial = n ? { text: n.text, reason: n.reason ?? '', owner: n.owner ?? '', followUp: n.followUp ?? '', link: n.actionId ? `action:${n.actionId}` : `bigrock:${n.bigRockId}` }
+      : { text: '', reason: '', owner: '', followUp: '', link: '' };
+    return <NoteInner date={me.data!.today} links={links} id={id} initial={initial} />;
   }}</Loaded>;
 }
-function NoteInner({ date, links }: { date: string; links: [string, string][] }) {
+function NoteInner({ date, links, id, initial }: { date: string; links: [string, string][]; id?: string; initial: Record<'text' | 'reason' | 'owner' | 'followUp' | 'link', string> }) {
   const done = useDone();
-  const form = useForm({ initial: { text: '', reason: '', owner: '', followUp: '', link: '' },
+  const form = useForm({ initial,
     rules: { text: req('Enter the note.'), link: req('Choose the task or Big Rock this note belongs to.') },
-    submit: async v => { await api.post('/notes', { ...v, date }); await done('Note saved.', '#today'); } });
-  return <FormPage form={form} back={['#today', 'Today']} eyebrow="Today" title="New note" submitLabel="Save note">
+    submit: async v => {
+      if (id) await api.put(`/notes/${id}`, v); else await api.post('/notes', { ...v, date });
+      await done(id ? 'Note updated.' : 'Note saved.', '#today');
+    } });
+  return <FormPage form={form} back={['#today', 'Today']} eyebrow="Today" title={id ? 'Edit note' : 'New note'} submitLabel="Save note">
     <TextArea f={form.field('text')} label="Note or decision" required />
     <TextField f={form.field('reason')} label="Reason" />
     <TextField f={form.field('owner')} label="Owner" help="Who owns the follow-up. Kept private to you." />

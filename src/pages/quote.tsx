@@ -6,15 +6,25 @@ import { Ic } from '../ui/icons.tsx';
 import { Modal, useToast } from '../ui/feedback.tsx';
 import { api, ApiError } from '../lib/api.ts';
 import { MON } from '../../shared/dates.ts';
+import { store } from '../shell/Shell.tsx';
 
 interface Quote { id: string; monthDay: string; year: number; text: string; author: string | null }
 interface DayQuotes { date: string; monthDay: string; year: number; quotes: Quote[] }
+
+/** Quote text sizes, smallest to largest; the choice is remembered on this device. */
+const SIZES = ['Small', 'Medium', 'Large', 'Extra large', 'Largest'] as const;
+function useQuoteSize() {
+  const [i, setI] = useState(() => { const n = Number(store.get('mc-quote-size', '1')); return Number.isInteger(n) && n >= 0 && n < SIZES.length ? n : 1; });
+  const set = (n: number) => { const v = Math.max(0, Math.min(SIZES.length - 1, n)); setI(v); store.set('mc-quote-size', String(v)); };
+  return [i, set] as const;
+}
 
 const dayLabel = (md: string) => `${Number(md.slice(3))} ${MON[Number(md.slice(0, 2)) - 1]}`;
 
 export function DailyQuote({ date }: { date: string }) {
   const q = useQuery<DayQuotes>({ queryKey: ['quotes', date], queryFn: () => api.get(`/days/${date}/quotes`) });
   const [editing, setEditing] = useState<null | { quote: Quote | null }>(null);
+  const [size, setSize] = useQuoteSize();
   useEffect(() => setEditing(null), [date]);
   if (!q.data) return null; // a quiet box: no skeleton or error panel above the day's plan
 
@@ -27,12 +37,16 @@ export function DailyQuote({ date }: { date: string }) {
   if (!shown) return <button className="quote-add" onClick={() => setEditing({ quote: null })}>
     <Ic name="plus" size="sm" /> Add a quote for {dayLabel(monthDay)}<span className="meta"> · it will come back on this day every year</span></button>;
 
-  return <figure className="quote" aria-label="Quote for the day">
+  return <figure className={`quote qs-${size}`} aria-label="Quote for the day">
     <blockquote>{shown.text}</blockquote>
     <figcaption>
       {shown.author && <cite>— {shown.author}</cite>}
       {!thisYear && <span className="meta">Saved on {dayLabel(shown.monthDay)} {shown.year}</span>}
       <span className="quote-actions">
+        <span className="quote-size" role="group" aria-label={`Quote text size: ${SIZES[size]}`}>
+          <button className="icon-btn" onClick={() => setSize(size - 1)} disabled={size === 0} aria-label="Smaller quote text" title="Smaller text"><span aria-hidden="true">A−</span></button>
+          <button className="icon-btn" onClick={() => setSize(size + 1)} disabled={size === SIZES.length - 1} aria-label="Larger quote text" title="Larger text"><span aria-hidden="true" style={{ fontSize: '1.15em' }}>A+</span></button>
+        </span>
         <button className="btn btn-ghost sm" onClick={() => setEditing({ quote: shown })} aria-label="Edit this quote"><Ic name="edit" size="sm" /> Edit</button>
         {!thisYear && <button className="btn btn-ghost sm" onClick={() => setEditing({ quote: null })}><Ic name="plus" size="sm" /> New quote for {year}</button>}
       </span>
