@@ -123,7 +123,9 @@ export function updateBigRock(db: Db, id: string, body: Row) {
 
 // ---------- Actions (F10, F13) ----------
 const ACTION_SQL = `SELECT a.*, dp.plan_date, mo.month, p.display_name AS owner_name, b.title AS big_rock_title,
-  (SELECT COUNT(*) FROM action_status_change c WHERE c.action_id = a.id AND c.new_status = 'Rescheduled') AS resched
+  (SELECT COUNT(*) FROM action_status_change c WHERE c.action_id = a.id AND c.new_status = 'Rescheduled') AS resched,
+  (SELECT COUNT(*) FROM action_carry k WHERE k.action_id = a.id) AS carries,
+  (SELECT MIN(k.from_date) FROM action_carry k WHERE k.action_id = a.id) AS first_date
   FROM action a LEFT JOIN daily_plan dp ON dp.id = a.daily_plan_id LEFT JOIN monthly_overview mo ON mo.id = a.monthly_overview_id
   LEFT JOIN person p ON p.id = a.delegated_owner_id LEFT JOIN big_rock b ON b.id = a.big_rock_id`;
 
@@ -139,6 +141,7 @@ function actionsWhere(db: Db, where: string, ...params: unknown[]): Action[] {
     delegatedOwnerId: r.delegated_owner_id as string | null, delegatedOwnerName: r.owner_name as string | null,
     bigRockId: r.big_rock_id as string | null, bigRockTitle: r.big_rock_title as string | null,
     rescheduleCount: Number(r.resched), captured: !!r.captured,
+    carryCount: Number(r.carries), firstPlannedDate: (r.first_date as string | null) ?? null,
     sessions: sessions.filter(s => s.action_id === r.id).map(s => ({
       id: s.id as string, date: (s.start_at as string).slice(0, 10), start: (s.start_at as string).slice(11, 16), end: (s.end_at as string).slice(11, 16)
     }))
@@ -227,19 +230,39 @@ export function setStatus(db: Db, id: string, body: Row) {
   });
 }
 
-/** Bring a task that was rescheduled to this date onto the day's list as Not started. */
+/**
+ * Bring a task onto this day's list: one rescheduled to this date, or an unfinished one carried forward from an
+ * earlier day (owner request, 26 Oct 2026). It keeps its A–B–C priority; an In progress task stays In progress.
+ * A move from another day's list is recorded so that day still shows the task as carried forward.
+ */
 export function pullIntoDay(db: Db, id: string, date: string) {
   return db.tx(() => {
     const a = getAction(db, id);
     const dp = db.get<Row>('SELECT id FROM daily_plan WHERE plan_date = ?', date);
     if (!dp) new Check().fail('planFor', 'Set the main outcome for this day first.').done();
+    if (!['Not started', 'In progress', 'Rescheduled'].includes(a.status)) new Check().fail('status', 'Only unfinished tasks can be carried forward.').done();
+    if (a.dailyPlanDate === date && a.status !== 'Rescheduled') return getAction(db, id);
+    const from = a.dailyPlanDate ? db.get<Row>('SELECT id FROM daily_plan WHERE plan_date = ?', a.dailyPlanDate) : undefined;
+    const status = a.status === 'In progress' ? 'In progress' : 'Not started';
     db.update('action', id, {
-      daily_plan_id: dp!.id, monthly_overview_id: null, status: 'Not started', rescheduled_date: null,
+      daily_plan_id: dp!.id, monthly_overview_id: null, status, rescheduled_date: null,
       priority_class: a.priority ?? 'B', sequence_number: a.sequence ?? 1, captured: 0
     });
-    db.insert('action_status_change', { action_id: id, new_status: 'Not started', changed_at: db.stamp() });
-    db.audit('Status change', `“${a.description}” moved onto the list for ${shortDate(date)}`, 'F13');
+    if (status !== a.status) db.insert('action_status_change', { action_id: id, new_status: status, changed_at: db.stamp() });
+    if (from && a.dailyPlanDate! < date) {
+      db.insert('action_carry', { action_id: id, from_daily_plan_id: from.id, from_date: a.dailyPlanDate, to_daily_plan_id: dp!.id, to_date: date, carried_at: db.stamp() });
+      const n = a.carryCount + 1;
+      db.audit('Status change', `“${a.description}” carried forward from ${shortDate(a.dailyPlanDate!)} to ${shortDate(date)}${n > 1 ? ` (${ordinal(n)} time)` : ''}`, 'F13');
+    } else db.audit('Status change', `“${a.description}” moved onto the list for ${shortDate(date)}`, 'F13');
+    return getAction(db, id);
   });
+}
+
+/** Tasks that left this day's list for a later day: shown on the day as not completed, carried forward. */
+export function carriedOut(db: Db, dailyPlanId: string) {
+  return db.all<Row>(`SELECT a.id, a.description, k.to_date, k.carried_at FROM action_carry k JOIN action a ON a.id = k.action_id
+      WHERE k.from_daily_plan_id = ? ORDER BY k.carried_at`, dailyPlanId)
+    .map(r => ({ id: r.id as string, description: r.description as string, toDate: r.to_date as string }));
 }
 
 // ---------- Daily plan (F10) and notes (F14) ----------
@@ -248,7 +271,12 @@ export function getDay(db: Db, date: string) {
   const user = plannerUser(db);
   const dp = db.get<Row>('SELECT * FROM daily_plan WHERE plan_date = ?', date);
   const tasks = dp ? actionsWhere(db, 'a.daily_plan_id = ?', dp.id) : [];
-  const carried = actionsWhere(db, `a.status = 'Rescheduled' AND a.rescheduled_date = ? AND (a.daily_plan_id IS NULL OR a.daily_plan_id <> ?)`, date, dp?.id ?? '');
+  // Offered for this day: tasks rescheduled to it, and unfinished tasks from earlier days (carry-forward, 26 Oct 2026).
+  // Only up to today, so a day planned ahead previews today's open tasks without pulling in other future days.
+  const t = today(db);
+  const carried = date < t ? [] : actionsWhere(db, `(a.status = 'Rescheduled' AND a.rescheduled_date = ? AND (a.daily_plan_id IS NULL OR a.daily_plan_id <> ?))
+      OR (a.status IN ('Not started','In progress') AND dp.plan_date < ? AND dp.plan_date <= ?)`, date, dp?.id ?? '', date, t)
+    .sort((x, y) => (x.firstPlannedDate ?? x.dailyPlanDate ?? '').localeCompare(y.firstPlannedDate ?? y.dailyPlanDate ?? ''));
   const yesterday = db.get<Row>(`SELECT r.lesson FROM daily_review r JOIN daily_plan d ON d.id = r.daily_plan_id WHERE d.plan_date = ?`, addDays(date, -1));
   const reviewed = dp ? !!db.get('SELECT id FROM daily_review WHERE daily_plan_id = ?', dp.id) : false;
   const notes: DailyNote[] = db.all<Row>(`SELECT n.*, a.description AS action_desc, b.title AS big_rock_title FROM daily_note n
@@ -262,7 +290,7 @@ export function getDay(db: Db, date: string) {
   return {
     date, today: today(db), weekStart,
     plan: { id: (dp?.id as string) ?? null, date, outcome: (dp?.main_outcome as string) ?? null, bigRockId: (dp?.big_rock_id as string) ?? null },
-    tasks, carried, notes, reviewed,
+    tasks, carried, carriedOut: dp ? carriedOut(db, dp.id as string) : [], notes, reviewed,
     yesterdayLesson: (yesterday?.lesson as string | null) ?? null,
     bigRocks: bigRocksForWeek(db, weekStart)
   };

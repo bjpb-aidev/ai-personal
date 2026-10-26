@@ -47,10 +47,13 @@ function mentorContext(db: Db): MentorContext {
       values: listValues(db).map(v => v.name),
       goals: listGoals(db).filter(g => g.status === 'Active').map(g => ({ outcome: g.outcome, role: g.roleName })),
       bigRocks: day.bigRocks.map(b => ({ title: b.title, result: b.result, role: b.roleName, goal: b.goalOutcome, scheduled: b.scheduled })),
-      todayTasks: day.tasks.filter(t => t.status !== 'Completed' && t.status !== 'Removed').map(t => ({
-        description: t.description, priority: `${t.priority}${t.sequence}`, status: t.status, bigRock: t.bigRockTitle,
+      // Today's open tasks plus unfinished ones carried forward from earlier days (26 Oct 2026). "Moved" counts
+      // reschedules and carries; a reschedule followed by a pull is one move, so the larger of the two is used.
+      todayTasks: [...day.tasks, ...day.carried].filter(t => t.status !== 'Completed' && t.status !== 'Removed').map(t => ({
+        description: t.description, priority: `${t.priority ?? ''}${t.sequence ?? ''}`, status: t.status, bigRock: t.bigRockTitle,
         goal: day.bigRocks.find(b => b.id === t.bigRockId)?.goalOutcome ?? null,
-        rescheduleCount: t.rescheduleCount, scheduled: t.sessions.length > 0
+        rescheduleCount: Math.max(t.rescheduleCount, t.carryCount), scheduled: t.sessions.length > 0,
+        carriedFrom: t.dailyPlanDate && t.dailyPlanDate < day.date ? (t.firstPlannedDate ?? t.dailyPlanDate) : null
       }))
     },
     freeSlot: slot ? `${slot[0]}–${slot[1]}` : null

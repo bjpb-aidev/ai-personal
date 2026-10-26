@@ -81,7 +81,7 @@ The installer isn't code-signed, so Windows SmartScreen may show a warning the f
 | US-014 | Time Matrix: a suggested quadrant for today's tasks and entries and this week's Big Rocks; the AI never sets your placement |
 | US-022–023 | Overlap suggestions as a sticky note on Today: Accept moves your entry, Change opens Revise Adjustment, Dismiss leaves the plan as is; moving the entry yourself closes the suggestion |
 | US-030–031 | Reflection and commitment conversations (built in increment 1); suggestions now name the Big Rock's goal |
-| US-033 | Daily review: compare the outcome with what happened, settle each open task (complete, reschedule to tomorrow, remove or leave), and record a lesson that shows on tomorrow's Today |
+| US-033 | Daily review: compare the outcome with what happened, settle each open task (carry forward to tomorrow by default, complete or remove), and record a lesson that shows on tomorrow's Today |
 | US-034 | Weekly review with Big Rocks, deposits kept and renewal done; "what should change" shows when you plan next week |
 | US-035 | Goal review: Continue, Revise (opens the goal form), Pause or Close; review history on Goal Detail |
 | US-036 | Monthly reflection; its adjustments show on next month's overview |
@@ -98,7 +98,8 @@ The installer isn't code-signed, so Windows SmartScreen may show a warning the f
 | Scrolling | Slim scrollbars in the theme colours (no Windows arrow buttons); the planner's date bar stays in view while scrolling; a Back to top button appears on long pages; smooth scrolling unless the system asks for reduced motion. Fixed a stray scrollbar on the planner tab row |
 | Editing on Today | Daily notes and decisions can be edited (text, reason, owner, follow-up and link) with Edit beside each note. In the Time Matrix, each quadrant has Add (a new task already placed there), selecting a task moves it to another quadrant, takes it out, or opens it for editing, and tasks not placed yet are listed under the matrix. Moves are audited. Past days stay read-only |
 | Drag and drop | In the Time Matrix, drag a task to another quadrant, or onto "Not placed yet" to take it out. Works with a mouse, a finger or a pen; a tap or click still opens the placement dialog, which is also the keyboard route |
-| Quote text size | A− and A+ beside the quote change its size in five steps, remembered on this device |
+| Quote text size | A− and A+ beside the quote change its size, remembered on this device. There is no upper limit: past Extra large each A+ makes it bigger again, and long quotes wrap |
+| Carry-forward | Unfinished tasks (Not started or In progress) from earlier days are offered at the top of the task list under "Carried forward to today", with where they came from, days open and times carried. **Add to today** keeps their priority and status; ⋯ reschedules, delegates or removes. The earlier day still shows each one as "Not completed · carried forward to …", and its review counts it. A task open 3 or more days, or moved 3 or more times, is marked "Keeps coming back" with Ask the mentor (advice only). A day planned ahead previews today's open tasks. Every carry is recorded and audited |
 
 **Mentor companion:** a conversation (D-046) that asks a clarifying question when it lacks context, names the principle behind each suggestion, and offers a next step that you confirm. Conversations and turns are kept for audit.
 

@@ -198,6 +198,16 @@ const MIGRATIONS: string[] = [
   `
   CREATE TABLE daily_quote (id TEXT PRIMARY KEY, month_day TEXT NOT NULL, year INTEGER NOT NULL, text TEXT NOT NULL, author TEXT, ${AUDIT_COLS},
     UNIQUE (month_day, year));
+  `,
+  // ---- Carry-forward (owner request, 26 Oct 2026): unfinished tasks are offered on the next day; each move is kept ----
+  `
+  -- One row each time a task moves from one day's list to a later day's list. The earlier day keeps showing it as
+  -- not completed and carried forward, so reviews of that day stay accurate.
+  CREATE TABLE action_carry (id TEXT PRIMARY KEY, action_id TEXT NOT NULL REFERENCES action(id),
+    from_daily_plan_id TEXT NOT NULL REFERENCES daily_plan(id), from_date TEXT NOT NULL,
+    to_daily_plan_id TEXT NOT NULL REFERENCES daily_plan(id), to_date TEXT NOT NULL, carried_at TEXT NOT NULL, ${AUDIT_COLS});
+  CREATE INDEX action_carry_action ON action_carry(action_id);
+  CREATE INDEX action_carry_from ON action_carry(from_daily_plan_id);
   `
 ];
 

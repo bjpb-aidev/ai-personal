@@ -74,6 +74,8 @@ const risk = plan.createAction(db, { description: 'Update the delivery risk regi
 plan.setStatus(db, risk, { status: 'Rescheduled', date: addDays(y, -1) });
 plan.setStatus(db, risk, { status: 'Rescheduled', date: y });
 plan.setStatus(db, risk, { status: 'Rescheduled', date: t });
+// Left unfinished yesterday: offered on Today under "Carried forward" (carry-forward, 26 Oct 2026).
+plan.createAction(db, { description: 'Draft the one-page summary for the steering committee', planFor: 'day', date: y, priority: 'A', sequence: 2, bigRockId: b1 });
 const yPlan = db.get<{ id: string }>('SELECT id FROM daily_plan WHERE plan_date = ?', y)!;
 db.insert('daily_review', { daily_plan_id: yPlan.id, outcome_comparison: 'Sign-off reached on all three specifications. The risk register slipped again.', lesson: 'Book admin tasks into a calendar slot instead of leaving them on the list.' });
 

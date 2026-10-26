@@ -3,7 +3,7 @@ import type { Db, Row } from '../db.ts';
 import { Check, NotFoundError, text } from '../http.ts';
 import { plannerUser, today } from '../context.ts';
 import { addDays, addMonths, isDate, monthLabel, shortDate, weekStartOf } from '../../shared/dates.ts';
-import { ensureOverview, ensureWeek, getAction, setStatus, bigRocksForWeek } from './planning.ts';
+import { ensureOverview, ensureWeek, getAction, setStatus, bigRocksForWeek, carriedOut } from './planning.ts';
 import { depositsBetween, renewalForWeek } from './relationships.ts';
 
 const isMonth = (s: unknown): s is string => typeof s === 'string' && /^\d{4}-(0[1-9]|1[0-2])$/.test(s);
@@ -14,15 +14,17 @@ export function getDailyReview(db: Db, date: string) {
   const dp = db.get<Row>('SELECT * FROM daily_plan WHERE plan_date = ?', date);
   const tasks = dp ? db.all<Row>(`SELECT id FROM action WHERE daily_plan_id = ? ORDER BY priority_class, sequence_number`, dp.id).map(r => getAction(db, r.id as string)) : [];
   const r = dp ? db.get<Row>('SELECT * FROM daily_review WHERE daily_plan_id = ?', dp.id) : undefined;
+  const out = dp ? carriedOut(db, dp.id as string) : [];
   return {
     date, plan: dp ? { outcome: dp.main_outcome as string } : null,
-    completed: tasks.filter(t => t.status === 'Completed').length, total: tasks.length,
+    completed: tasks.filter(t => t.status === 'Completed').length, total: tasks.length + out.length, carriedOut: out,
     open: tasks.filter(t => t.status === 'Not started' || t.status === 'In progress'),
     review: r ? { comparison: r.outcome_comparison as string, lesson: r.lesson as string | null, savedAt: r.updated_at as string } : null
   };
 }
 
-/** Saves the review (one per day) and applies each chosen status: Completed, Reschedule to tomorrow or Remove (US-033). */
+/** Saves the review (one per day) and applies each chosen status: Completed, Reschedule to tomorrow or Remove (US-033).
+ *  A task left without a choice stays open and is offered on the next day's list (carry-forward, 26 Oct 2026). */
 export function saveDailyReview(db: Db, date: string, body: Row) {
   const comparison = text(body.comparison);
   const c = new Check().require('comparison', comparison, 'Compare the intended outcome with what happened.');

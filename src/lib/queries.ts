@@ -12,7 +12,7 @@ export const queryClient = new QueryClient({ defaultOptions: { queries: { retry:
 export interface Me { id: string; displayName: string; timeZone: string; weekStartDay: number; today: string; weekStart: string; month: string; mentorProvider: string }
 export interface DayData {
   date: string; today: string; weekStart: string; plan: { id: string | null; date: string; outcome: string | null; bigRockId: string | null };
-  tasks: Action[]; carried: Action[]; notes: DailyNote[]; reviewed: boolean; yesterdayLesson: string | null; bigRocks: BigRock[];
+  tasks: Action[]; carried: Action[]; carriedOut: { id: string; description: string; toDate: string }[]; notes: DailyNote[]; reviewed: boolean; yesterdayLesson: string | null; bigRocks: BigRock[];
   deposits: Deposit[]; renewal: Renewal[];
 }
 export interface WeekData { plan: WeeklyPlan; bigRocks: BigRock[]; mission: string | null; lastWeekChanges: string | null; deposits: Deposit[]; renewal: Renewal[]; planItems: PlanItem[] }

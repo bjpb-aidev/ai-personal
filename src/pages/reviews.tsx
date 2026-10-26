@@ -20,7 +20,7 @@ const Loading = ({ q, what }: { q: { isLoading: boolean; isError: boolean; refet
   q.isError ? <ErrorState what={what} retry={() => q.refetch()} /> : <Skeleton />;
 
 // ---------- SCR-016 Daily review ----------
-interface DailyReviewData { date: string; plan: { outcome: string } | null; completed: number; total: number; open: Action[]; review: { comparison: string; lesson: string | null } | null }
+interface DailyReviewData { date: string; plan: { outcome: string } | null; completed: number; total: number; open: Action[]; carriedOut?: { id: string; description: string; toDate: string }[]; review: { comparison: string; lesson: string | null } | null }
 export function DailyReviewPage() {
   const me = usePlanMe();
   const q = useQuery<DailyReviewData>({ queryKey: ['review', 'day', me.data?.today], queryFn: () => api.get(`/days/${me.data!.today}/review`), enabled: !!me.data });
@@ -41,14 +41,14 @@ function DailyReviewForm({ d }: { d: DailyReviewData }) {
     } });
   return <FormPage form={form} back={['#today', 'Today']} eyebrow="Daily review · after Seneca" title={longDate(d.date)} submitLabel="Save daily review"
     context={<section className="card"><div className="card-b"><dl className="kv">
-      <dt>Intended outcome</dt><dd>{d.plan!.outcome}</dd><dt>Tasks completed</dt><dd>{d.completed} of {d.total}</dd></dl>
+      <dt>Intended outcome</dt><dd>{d.plan!.outcome}</dd><dt>Tasks completed</dt><dd>{d.completed} of {d.total}</dd>{d.carriedOut?.length ? <><dt>Carried forward</dt><dd>{d.carriedOut.length} to a later day</dd></> : null}</dl>
       {d.review && <p className="meta"><Ic name="check" size="sm" /> Saved earlier today. Saving again updates it.</p>}</div></section>}>
     <TextArea f={form.field('comparison')} label="How did the day compare with the outcome you intended?" required />
     {d.open.length > 0 && <fieldset className="field"><legend>Settle open tasks</legend>
-      <span className="help">Nothing is carried forward without a decision. Leave a task as it is if you’ll pick it up later.</span>
+      <span className="help">Unfinished tasks carry forward: tomorrow’s page offers them at the top of the task list, with their priority, for you to add. Choose another option only if a task is done or no longer needed.</span>
       {d.open.map(t => <div key={t.id} style={{ marginTop: 8 }}>
         <Radios f={form.field(`s-${t.id}`)} label={`${t.priority}${t.sequence} · ${t.description}`}
-          options={[['', `Leave as ${t.status.toLowerCase()}`], ['Completed', 'Completed'], ['Rescheduled', 'Reschedule to tomorrow'], ['Removed', 'Remove']]} /></div>)}
+          options={[['', 'Carry forward to tomorrow'], ['Completed', 'Completed'], ['Removed', 'Remove']]} /></div>)}
     </fieldset>}
     <TextArea f={form.field('lesson')} label="Lesson" help="It will show under tomorrow’s main outcome as “Yesterday’s lesson”." />
   </FormPage>;

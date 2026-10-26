@@ -65,6 +65,8 @@ export interface Action {
   priority: PriorityClass | null; sequence: number | null; quadrant: Quadrant | null; planningResponse: string | null;
   status: ActionStatus; rescheduledDate: string | null; delegatedOwnerId: string | null; delegatedOwnerName: string | null;
   bigRockId: string | null; bigRockTitle: string | null; rescheduleCount: number; captured: boolean; sessions: Session[];
+  /** Carry-forward: times moved to a later day's list, and the day it was first planned for (null if never carried). */
+  carryCount: number; firstPlannedDate: string | null;
 }
 export interface DailyNote { id: string; text: string; reason: string | null; owner: string | null; followUp: string | null; actionId: string | null; bigRockId: string | null; linkLabel: string; createdAt: string }
 export interface CalendarEntry {

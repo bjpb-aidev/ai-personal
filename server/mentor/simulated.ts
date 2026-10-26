@@ -45,7 +45,7 @@ export class SimulatedMentor implements MentorProvider {
     if (task && rock && n === 1) return { kind: 'Suggestion', principle: HABIT3,
       text: `“${task.description}” advances your Big Rock “${rock.title}”${rock.goal ? ` (goal: ${rock.goal})` : ''}. ${task.scheduled ? 'It already has time in your calendar.' : slot ? `You have a free hour today at ${slot}; I’d protect it.` : 'I’d give it protected time today.'}` };
     if (n === 1) return { kind: 'Clarifying question', principle: null, text: task
-      ? `Before I suggest anything, I need a little more context. “${task.description}” isn’t linked to a Big Rock or goal. What result does it lead to, and does it have a deadline?${task.rescheduleCount >= 3 ? ` It has been rescheduled ${task.rescheduleCount} times.` : ''}`
+      ? `Before I suggest anything, I need a little more context. “${task.description}” isn’t linked to a Big Rock or goal. What result does it lead to, and does it have a deadline?${task.rescheduleCount >= 3 ? ` It has been moved forward ${task.rescheduleCount} times.` : ''}`
       : `What would you give up to make room for “${about}”, and who is expecting it?` };
 
     const due = /today|tomorrow|friday|deadline|due|by |urgent|this week/.test(low);
@@ -60,7 +60,7 @@ export class SimulatedMentor implements MentorProvider {
       const d = i.description.toLowerCase();
       if (i.kind === 'BigRock') return { key: i.key, quadrant: 'II', reason: 'Big Rocks are Quadrant II by design: important, and protected before they become urgent' };
       if (i.kind === 'CalendarEntry') return { key: i.key, quadrant: 'II', reason: `${i.category ?? 'This entry'} is time set aside for what matters before it becomes urgent` };
-      if ((i.rescheduleCount ?? 0) >= 3) return { key: i.key, quadrant: 'II', reason: `Important enough to keep coming back (rescheduled ${i.rescheduleCount} times); it needs protected time, not another carry-over` };
+      if ((i.rescheduleCount ?? 0) >= 3) return { key: i.key, quadrant: 'II', reason: `Important enough to keep coming back (moved forward ${i.rescheduleCount} times); it needs protected time, not another carry-over` };
       if (i.bigRock && i.status === 'In progress') return { key: i.key, quadrant: 'I', reason: 'Under way today and tied to your Big Rock' };
       if (i.bigRock) return { key: i.key, quadrant: 'II', reason: `Moves your Big Rock “${i.bigRock}” forward` };
       if (/\b(reply|respond|email|call back|request|asks?|chase|vendor|urgent|asap)\b/.test(d)) return { key: i.key, quadrant: 'III', reason: 'Urgent for someone else, but not tied to your goals; it may be better redirected or delegated' };
@@ -75,7 +75,7 @@ export class SimulatedMentor implements MentorProvider {
     const out: FeasibilityProposal[] = [];
     for (const i of items) {
       if (i.kind !== 'Action' || i.status === 'Delegated') continue;
-      if ((i.rescheduleCount ?? 0) >= 3) out.push({ key: i.key, disposition: 'Defer', reason: `Rescheduled ${i.rescheduleCount} times; either protect 30 minutes for it this week or move it to next week deliberately` });
+      if ((i.rescheduleCount ?? 0) >= 3) out.push({ key: i.key, disposition: 'Defer', reason: `Moved forward ${i.rescheduleCount} times; either protect 30 minutes for it this week or move it to next week deliberately` });
       else if (i.quadrant === 'III') out.push({ key: i.key, disposition: 'Delegate', reason: 'Routine and time-bound; someone else could own the result while you protect your Big Rocks' });
       else if (i.quadrant === 'IV') out.push({ key: i.key, disposition: 'Decline', reason: 'Neither urgent nor tied to a goal this week; letting it go frees time for what matters' });
     }

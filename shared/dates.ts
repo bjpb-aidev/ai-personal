@@ -23,6 +23,8 @@ export const addMonths = (s: string, n: number) => { const x = parse(s); x.setDa
 /** First day of the planning week containing s. weekStartDay: 0 = Sunday, 1 = Monday. */
 export const weekStartOf = (s: string, weekStartDay = 1) => { const x = parse(s); x.setDate(x.getDate() - ((x.getDay() - weekStartDay + 7) % 7)); return iso(x); };
 export const monthOf = (s: string) => s.slice(0, 7);
+/** Whole days from a to b (b later gives a positive number). */
+export const daysBetween = (a: string, b: string) => Math.round((parse(b).getTime() - parse(a).getTime()) / 864e5);
 export const isoWeek = (s: string) => {
   const x = parse(s); x.setDate(x.getDate() + 3 - ((x.getDay() + 6) % 7));
   const w1 = new Date(x.getFullYear(), 0, 4);

@@ -18,7 +18,7 @@ import { SuggestionCardView, usePending } from '../mentor/suggestions.tsx';
 import { StatusDialog, useSetStatus } from './taskDialogs.tsx';
 import type { StatusDialogKind } from './taskDialogs.tsx';
 import type { Action, CalendarEntry, ExternalEvent } from '../../shared/domain.ts';
-import { DAYS, FULLDAY, MON, dayOfYear, daysInYear, isoWeek, monthLabel, shortDate, toMin } from '../../shared/dates.ts';
+import { DAYS, FULLDAY, MON, dayOfYear, daysBetween, daysInYear, isoWeek, monthLabel, shortDate, toMin } from '../../shared/dates.ts';
 
 const SYM: Record<string, [IconName, string]> = {
   Completed: ['check', 'Completed'], 'In progress': ['clock', 'In progress'], Rescheduled: ['chev', 'Rescheduled'],
@@ -80,9 +80,18 @@ export function TodayPage() {
     catch (e) { toast(e instanceof Error ? e.message : 'Couldn’t move the task.', 'error'); }
   }
   async function pull(t: Action) {
-    try { await api.post(`/days/${date}/pull/${t.id}`); await refresh(); toast('Added to today’s list.'); }
-    catch { toast('Set today’s main outcome first.', 'error'); }
+    try { await api.post(`/days/${date}/pull/${t.id}`); await refresh(); toast(`Added to ${isToday ? 'today’s' : 'the day’s'} list.`); }
+    catch (e) { toast(e instanceof Error ? e.message : 'Couldn’t add the task.', 'error'); }
   }
+  // Carry-forward (owner request, 26 Oct 2026): where a carried task came from, and whether it keeps coming back.
+  const carryInfo = (t: Action) => {
+    if (t.status === 'Rescheduled') return { meta: `Rescheduled to this day · ${t.rescheduleCount} time${t.rescheduleCount === 1 ? '' : 's'}`, flag: t.rescheduleCount >= 3 };
+    const from = t.firstPlannedDate ?? t.dailyPlanDate ?? date!;
+    const open = Math.max(1, daysBetween(from, date!));
+    const moved = Math.max(t.rescheduleCount, t.carryCount);
+    return { meta: [`From ${shortDate(from)}`, `${open} day${open === 1 ? '' : 's'} open`, t.carryCount ? `carried ${t.carryCount} time${t.carryCount === 1 ? '' : 's'}` : '',
+      t.status === 'In progress' ? 'In progress' : '', t.bigRockTitle ? `Big Rock: ${t.bigRockTitle}` : ''].filter(Boolean).join(' · '), flag: open >= 3 || moved >= 3 };
+  };
 
   const symLabel = (t: Action) => t.status === 'Completed' || t.status === 'Removed' ? `Status: ${t.status}. Reopen ${t.description}.` : `Status: ${t.status}. Mark ${t.description} as completed.`;
   const taskMeta = (t: Action) => [
@@ -137,18 +146,23 @@ export function TodayPage() {
 
     <section className="leaf" aria-label="Right page: tasks and notes">
       {d.carried.length > 0 && !past && <>
-        <div className="leaf-h"><span>Carried over to {isToday ? 'today' : 'this day'}</span></div>
-        <ul className="tl">{d.carried.map(t => <li key={t.id}>
-          <span className="sym" role="img" aria-label="Rescheduled"><Ic name="chev" size="sm" /></span>
-          <Pill>{t.priority ? `${t.priority}${t.sequence}` : '—'}</Pill>
-          <span className="txt"><span>{t.description}</span><span className="meta">Rescheduled {t.rescheduleCount} time{t.rescheduleCount === 1 ? '' : 's'}</span></span>
-          <button className="btn btn-outline sm" onClick={() => pull(t)} disabled={!d.plan.id}>Add to today</button></li>)}</ul>
+        <div className="leaf-h"><span>Carried forward to {isToday ? 'today' : 'this day'} ({d.carried.length})</span></div>
+        <p className="meta">{isToday ? 'Unfinished tasks from earlier days. Add the ones you’ll do today; they keep their priority. ⋯ reschedules, delegates or removes one.'
+          : 'If they’re still open, today’s unfinished tasks will be offered here. You can add them now.'}{!d.plan.id ? ' Set the main outcome first.' : ''}</p>
+        <ul className="tl">{d.carried.map(t => { const c = carryInfo(t); return <li key={t.id}>
+          <span className="sym" role="img" aria-label="Carried forward"><Ic name="chev" size="sm" /></span>
+          <Pill kind={t.priority === 'A' ? 'info' : undefined}>{t.priority ? `${t.priority}${t.sequence}` : '—'}</Pill>
+          <span className="txt"><span>{t.description}</span><span className="meta">{c.meta}</span>
+            {c.flag && <span className="carry-flag"><Pill kind="warning">Keeps coming back</Pill>
+              <button className="btn btn-ghost sm" onClick={() => askMentor(t.description)}><Ic name="sparkle" size="sm" /> Ask the mentor</button></span>}</span>
+          <span className="actions"><button className="btn btn-outline sm" onClick={() => pull(t)} disabled={!d.plan.id}>Add to {isToday ? 'today' : 'this day'}</button>
+            <button className="more-btn" onClick={() => setMenu(t)} aria-label={`More actions for ${t.description}`} aria-haspopup="dialog">⋯</button></span></li>; })}</ul>
       </>}
 
       <div className="leaf-h"><span>Prioritized daily task list</span>{d.plan.id && !past && <span className="actions"><a className="btn btn-ghost sm" href="#new-task"><Ic name="plus" size="sm" /> Add</a></span>}</div>
       {!d.plan.id && past ? <EmptyState icon="list" emptyTitle="No tasks were recorded" emptyLine="Nothing was planned for this day." />
         : !d.plan.id ? <EmptyState icon="list" emptyTitle="No tasks for today" emptyLine="Set today’s main outcome first, then add tasks and rank them A–B–C, 1–2–3." add={['Set outcome', '#edit-outcome']} />
-        : !tasks.length ? <EmptyState icon="list" emptyTitle="No tasks for today" emptyLine="Add tasks and rank them A–B–C, 1–2–3." add={['Add task', '#new-task']} />
+        : !tasks.length && !d.carriedOut.length ? <EmptyState icon="list" emptyTitle="No tasks for today" emptyLine="Add tasks and rank them A–B–C, 1–2–3." add={['Add task', '#new-task']} />
         : <>
           <ul className="tl">{tasks.map(t => { const sy = SYM[t.status]; const meta = taskMeta(t); return <li key={t.id}>
             {past ? <span className={`sym ${t.status === 'Completed' ? 'done' : ''}`} role="img" aria-label={`Status: ${t.status}`}><Ic name={sy[0]} size="sm" /></span>
@@ -158,7 +172,12 @@ export function TodayPage() {
               <button className="task-ask" onClick={() => askMentor(t.description)} title="Ask the mentor about this task"><span>{t.description}</span></button>
               {meta && <span className="meta">{meta}</span>}</span>
             {past ? <span /> : <button className="more-btn" onClick={() => setMenu(t)} aria-label={`More actions for ${t.description}`} aria-haspopup="dialog">⋯</button>}
-          </li>; })}</ul>
+          </li>; })}
+          {d.carriedOut.map(t => <li key={`out-${t.id}`} className="carried-out">
+            <span className="sym" role="img" aria-label="Not completed, carried forward"><Ic name="chev" size="sm" /></span>
+            <Pill>→</Pill>
+            <span className="txt"><span>{t.description}</span><span className="meta">Not completed · carried forward to {shortDate(t.toDate)}</span></span><span />
+          </li>)}</ul>
           <div className="legend-sm" aria-label="Status symbols">{Object.entries(SYM).map(([k, [icon]]) => <span key={k}><Ic name={icon} size="sm" />{k}</span>)}</div>
           <p className="meta">Tap a status circle to complete a task (Undo is offered). ⋯ holds reschedule, delegate, remove, schedule and Big Rock link.</p>
         </>}

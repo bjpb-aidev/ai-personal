@@ -10,7 +10,7 @@ export interface MentorContext {
     values: string[];
     goals: { outcome: string; role: string }[];
     bigRocks: { title: string; result: string; role: string; goal: string | null; scheduled: boolean }[];
-    todayTasks: { description: string; priority: string; status: string; bigRock: string | null; goal: string | null; rescheduleCount: number; scheduled: boolean }[];
+    todayTasks: { description: string; priority: string; status: string; bigRock: string | null; goal: string | null; rescheduleCount: number; scheduled: boolean; carriedFrom?: string | null }[];
   };
   freeSlot: string | null;
 }

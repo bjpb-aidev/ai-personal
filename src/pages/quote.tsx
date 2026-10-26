@@ -11,11 +11,14 @@ import { store } from '../shell/Shell.tsx';
 interface Quote { id: string; monthDay: string; year: number; text: string; author: string | null }
 interface DayQuotes { date: string; monthDay: string; year: number; quotes: Quote[] }
 
-/** Quote text sizes, smallest to largest; the choice is remembered on this device. */
-const SIZES = ['Small', 'Medium', 'Large', 'Extra large', 'Largest'] as const;
+/** Quote text sizes; the choice is remembered on this device. There is no upper limit (owner request, 26 Oct 2026):
+ *  past "Extra large" each step adds a quarter of the base size, and long text wraps instead of being cut off. */
+const SIZES = ['Small', 'Medium', 'Large', 'Extra large'] as const;
+const sizeLabel = (n: number) => SIZES[n] ?? `Extra large +${n - SIZES.length + 1}`;
+const sizeStyle = (n: number) => n < SIZES.length ? undefined : { fontSize: `calc(var(--text-display) * ${(1 + (n - SIZES.length + 1) * 0.25).toFixed(2)})`, lineHeight: 1.25 };
 function useQuoteSize() {
-  const [i, setI] = useState(() => { const n = Number(store.get('mc-quote-size', '1')); return Number.isInteger(n) && n >= 0 && n < SIZES.length ? n : 1; });
-  const set = (n: number) => { const v = Math.max(0, Math.min(SIZES.length - 1, n)); setI(v); store.set('mc-quote-size', String(v)); };
+  const [i, setI] = useState(() => { const n = Number(store.get('mc-quote-size', '1')); return Number.isInteger(n) && n >= 0 ? n : 1; });
+  const set = (n: number) => { const v = Math.max(0, n); setI(v); store.set('mc-quote-size', String(v)); };
   return [i, set] as const;
 }
 
@@ -37,15 +40,15 @@ export function DailyQuote({ date }: { date: string }) {
   if (!shown) return <button className="quote-add" onClick={() => setEditing({ quote: null })}>
     <Ic name="plus" size="sm" /> Add a quote for {dayLabel(monthDay)}<span className="meta"> · it will come back on this day every year</span></button>;
 
-  return <figure className={`quote qs-${size}`} aria-label="Quote for the day">
-    <blockquote>{shown.text}</blockquote>
+  return <figure className={`quote qs-${Math.min(size, SIZES.length)}`} aria-label="Quote for the day">
+    <blockquote style={sizeStyle(size)}>{shown.text}</blockquote>
     <figcaption>
       {shown.author && <cite>— {shown.author}</cite>}
       {!thisYear && <span className="meta">Saved on {dayLabel(shown.monthDay)} {shown.year}</span>}
       <span className="quote-actions">
-        <span className="quote-size" role="group" aria-label={`Quote text size: ${SIZES[size]}`}>
+        <span className="quote-size" role="group" aria-label={`Quote text size: ${sizeLabel(size)}`}>
           <button className="icon-btn" onClick={() => setSize(size - 1)} disabled={size === 0} aria-label="Smaller quote text" title="Smaller text"><span aria-hidden="true">A−</span></button>
-          <button className="icon-btn" onClick={() => setSize(size + 1)} disabled={size === SIZES.length - 1} aria-label="Larger quote text" title="Larger text"><span aria-hidden="true" style={{ fontSize: '1.15em' }}>A+</span></button>
+          <button className="icon-btn" onClick={() => setSize(size + 1)} aria-label="Larger quote text" title="Larger text"><span aria-hidden="true" style={{ fontSize: '1.15em' }}>A+</span></button>
         </span>
         <button className="btn btn-ghost sm" onClick={() => setEditing({ quote: shown })} aria-label="Edit this quote"><Ic name="edit" size="sm" /> Edit</button>
         {!thisYear && <button className="btn btn-ghost sm" onClick={() => setEditing({ quote: null })}><Ic name="plus" size="sm" /> New quote for {year}</button>}

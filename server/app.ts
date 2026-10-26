@@ -67,7 +67,7 @@ export function createApp(db: Db, provider: MentorProvider, opts: { fetcher?: Fe
   r.patch('/big-rocks/:id', handle(req => plan.updateBigRock(db, p(req.params.id), req.body)));
   r.get('/days/:date', handle(req => { const d = p(req.params.date); return { ...plan.getDay(db, d), deposits: rel.depositsBetween(db, d, d), renewal: rel.renewalOn(db, d) }; }));
   r.put('/days/:date/outcome', handle(req => { notPast(p(req.params.date)); return { id: plan.saveOutcome(db, p(req.params.date), req.body) }; }));
-  r.post('/days/:date/pull/:id', handle(req => plan.pullIntoDay(db, p(req.params.id), p(req.params.date))));
+  r.post('/days/:date/pull/:id', handle(req => { notPast(p(req.params.date)); return plan.pullIntoDay(db, p(req.params.id), p(req.params.date)); }));
   r.get('/actions/:id', handle(req => plan.getAction(db, p(req.params.id))));
   r.post('/actions', handle(req => { if (req.body?.planFor !== 'month') notPast(req.body?.date); return { id: plan.createAction(db, req.body) }; }));
   r.put('/actions/:id', handle(req => { if (req.body?.planFor !== 'month') notPast(req.body?.date); return plan.updateAction(db, p(req.params.id), req.body); }));

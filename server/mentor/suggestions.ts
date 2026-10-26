@@ -38,7 +38,7 @@ function weekOf(db: Db) {
 function quadrantCandidates(db: Db): (QuadrantItem & { id: string })[] {
   const { t, ws } = weekOf(db);
   const tasks = db.all<Row>(`SELECT a.id, a.description, a.priority_class, a.status, b.title AS rock, g.desired_outcome AS goal,
-      (SELECT COUNT(*) FROM action_status_change c WHERE c.action_id = a.id AND c.new_status = 'Rescheduled') AS resched
+      MAX((SELECT COUNT(*) FROM action_status_change c WHERE c.action_id = a.id AND c.new_status = 'Rescheduled'), (SELECT COUNT(*) FROM action_carry k WHERE k.action_id = a.id)) AS resched
       FROM action a JOIN daily_plan d ON d.id = a.daily_plan_id LEFT JOIN big_rock b ON b.id = a.big_rock_id LEFT JOIN goal g ON g.id = b.goal_id
       WHERE d.plan_date = ? AND a.status NOT IN ('Completed','Removed') AND a.suggested_quadrant IS NULL`, t)
     .map(r => ({ id: r.id as string, key: `Action:${r.id}`, kind: 'Action' as const, description: r.description as string, priority: r.priority_class as string,
@@ -70,7 +70,7 @@ async function assessFeasibility(db: Db, provider: MentorProvider) {
   const plan = db.get<Row>('SELECT id, weekly_focus, feasibility_assessed_at FROM weekly_plan WHERE week_start = ?', ws);
   if (!plan || plan.feasibility_assessed_at) return;
   const actions = db.all<Row>(`SELECT a.id, a.description, a.priority_class, a.status, COALESCE(a.time_matrix_quadrant, a.suggested_quadrant) AS q, b.title AS rock,
-      (SELECT COUNT(*) FROM action_status_change c WHERE c.action_id = a.id AND c.new_status = 'Rescheduled') AS resched
+      MAX((SELECT COUNT(*) FROM action_status_change c WHERE c.action_id = a.id AND c.new_status = 'Rescheduled'), (SELECT COUNT(*) FROM action_carry k WHERE k.action_id = a.id)) AS resched
       FROM action a JOIN daily_plan d ON d.id = a.daily_plan_id LEFT JOIN big_rock b ON b.id = a.big_rock_id
       WHERE d.plan_date BETWEEN ? AND ? AND a.status NOT IN ('Completed','Removed')`, ws, we);
   const rocks = db.all<Row>(`SELECT id, title FROM big_rock WHERE weekly_plan_id = ? AND status NOT IN ('Completed','Dropped') ORDER BY created_at`, plan.id);
