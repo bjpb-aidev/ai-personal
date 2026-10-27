@@ -242,6 +242,10 @@ export const MIGRATIONS: string[] = [
   CREATE INDEX action_link_action ON action_link(action_id);
   INSERT INTO action_link (id, action_id, big_rock_id, created_at, created_by, updated_at, updated_by)
     SELECT lower(hex(randomblob(16))), id, big_rock_id, created_at, created_by, updated_at, updated_by FROM action WHERE big_rock_id IS NOT NULL;
+  `,
+  // ---- Month view (owner request, 27 Oct 2026): a short focus statement for the month, like the weekly focus ----
+  `
+  ALTER TABLE monthly_overview ADD COLUMN monthly_focus TEXT;
   `
 ];
 

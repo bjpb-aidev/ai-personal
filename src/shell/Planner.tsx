@@ -10,6 +10,7 @@ import { api, ApiError } from '../lib/api.ts';
 import { useRefresh } from '../lib/queries.ts';
 import { store } from './Shell.tsx';
 import { Companion } from '../mentor/Companion.tsx';
+import { DayDetails } from '../pages/month.tsx';
 import { DateNav, GRAIN } from './DateNav.tsx';
 import { smooth } from './Shell.tsx';
 import { useViewDate } from '../lib/viewdate.tsx';
@@ -52,6 +53,17 @@ export function Planner({ route, children }: { route: string; children: ReactNod
     return () => window.removeEventListener('mc:mentor', onOpen);
   }, []);
 
+  // Day details from the Month view (owner request, 27 Oct 2026) take the companion column while open.
+  const [dayPanel, setDayPanel] = useState<string | null>(null);
+  useEffect(() => {
+    const on = (e: Event) => setDayPanel((e as CustomEvent<string | null>).detail);
+    window.addEventListener('mc:day', on);
+    return () => window.removeEventListener('mc:day', on);
+  }, []);
+  const showPanel = !!dayPanel && route === 'month';
+  useEffect(() => { window.dispatchEvent(new CustomEvent('mc:day-shown', { detail: showPanel ? dayPanel : null })); }, [showPanel, dayPanel]);
+  useEffect(() => { if (route !== 'month') setDayPanel(null); }, [route]);
+
   const view = useViewDate();
   const t = view.date;
   const d = t ? new Date(t + 'T00:00:00') : null;
@@ -67,15 +79,16 @@ export function Planner({ route, children }: { route: string; children: ReactNod
         <span>{tab.label}</span>
         <span className="rh-right">{grain && view.ready ? <DateNav grain={grain} /> : <span>{label}</span>}
           <button className="mentor-toggle capture-btn" id="captureBtn" onClick={() => setCapture(true)} aria-haspopup="dialog"><Ic name="plus" size="sm" /> Capture</button>
-          <button className="mentor-toggle" aria-expanded={open} aria-controls="companion" onClick={() => setOpen(o => !o)}>
+          <button className="mentor-toggle" aria-expanded={open && !showPanel} aria-controls="companion" onClick={() => { if (showPanel) { setDayPanel(null); setOpen(true); } else setOpen(o => !o); }}>
             <Ic name="sparkle" size="sm" /> Mentor <span className="count-badge" aria-label={`${pending} pending suggestions`}>{pending}</span></button>
         </span>
       </div>
       {tab.sub && <nav className="stabs" aria-label={`${tab.label} pages`}>{tab.sub.map(([r, l]) =>
         <a key={r} href={`#${r}`} aria-current={sub === r ? 'page' : undefined}>{l}</a>)}</nav>}
-      <div className={`pgrid ${open ? 'with-comp' : ''}`}>
+      <div className={`pgrid ${open || showPanel ? 'with-comp' : ''}`}>
         <div className="pmain">{children}</div>
-        {open && <Companion ctx={tab.ctx} route={route} onHide={() => setOpen(false)} />}
+        {showPanel ? <DayDetails key={dayPanel} date={dayPanel!} onClose={() => setDayPanel(null)} />
+          : open && <Companion ctx={tab.ctx} route={route} onHide={() => setOpen(false)} />}
       </div>
     </div>
     {capture && <CaptureDialog onClose={() => setCapture(false)} />}

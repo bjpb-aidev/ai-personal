@@ -154,6 +154,8 @@ export function createApp(db: Db, provider: MentorProvider, opts: { fetcher?: Fe
   r.get('/days/:date/ink', handle(req => pages.getInk(db, p(req.params.date))));
   r.put('/days/:date/ink', handle(req => { notPast(p(req.params.date)); return pages.saveInk(db, p(req.params.date), req.body); }));
   r.get('/months/:month/calendar', handle(req => pages.monthGrid(db, p(req.params.month))));
+  r.get('/months/:month/summary', handle(req => pages.monthSummary(db, p(req.params.month))));
+  r.put('/months/:month/focus', handle(req => pages.saveMonthFocus(db, p(req.params.month), req.body)));
 
   // Notebook: coloured tabs with typed or draft pages
   // Daily quote: any day, past or future, since a quote isn't part of the plan.
