@@ -37,8 +37,9 @@ export function TodayPage() {
   const setStatus = useSetStatus();
   const refresh = useRefresh();
   const { toast } = useToast();
-  const [dialog, setDialog] = useState<{ task: Action; kind: StatusDialogKind } | null>(null);
+  const [dialog, setDialog] = useState<{ task: Action; kind: StatusDialogKind; carry?: boolean } | null>(null);
   const [menu, setMenu] = useState<Action | null>(null);
+  const [carryMenu, setCarryMenu] = useState<Action | null>(null);
   const [place, setPlace] = useState<Action | null>(null);
   // Drag a task between quadrants, or onto "Not placed yet" to take it out (owner request, 23 Oct 2026).
   const dnd = useDragDrop<Action>((t, target) => moveTo(t, target === 'none' ? null : target));
@@ -82,6 +83,15 @@ export function TodayPage() {
   async function pull(t: Action) {
     try { await api.post(`/days/${date}/pull/${t.id}`); await refresh(); toast(`Added to ${isToday ? 'today’s' : 'the day’s'} list.`); }
     catch (e) { toast(e instanceof Error ? e.message : 'Couldn’t add the task.', 'error'); }
+  }
+  async function pullAll() {
+    try { const r = await api.post<{ added: number }>(`/days/${date}/pull-all`); await refresh(); toast(`${r.added} task${r.added === 1 ? '' : 's'} added to ${isToday ? 'today’s' : 'the day’s'} list.`); }
+    catch (e) { toast(e instanceof Error ? e.message : 'Couldn’t add the tasks.', 'error'); }
+  }
+  /** A decision on a carried task: it joins the day's list with that status (owner request, 27 Oct 2026). */
+  async function carryAs(t: Action, status: 'In progress' | 'Completed') {
+    setCarryMenu(null);
+    try { await setStatus(t, { status }, { carryTo: date!, undo: status === 'Completed' }); } catch (e) { toast(e instanceof Error ? e.message : 'Couldn’t update the task.', 'error'); }
   }
   // Carry-forward (owner request, 26 Oct 2026): where a carried task came from, and whether it keeps coming back.
   const carryInfo = (t: Action) => {
@@ -146,17 +156,18 @@ export function TodayPage() {
 
     <section className="leaf" aria-label="Right page: tasks and notes">
       {d.carried.length > 0 && !past && <>
-        <div className="leaf-h"><span>Carried forward to {isToday ? 'today' : 'this day'} ({d.carried.length})</span></div>
-        <p className="meta">{isToday ? 'Unfinished tasks from earlier days. Add the ones you’ll do today; they keep their priority. ⋯ reschedules, delegates or removes one.'
-          : 'If they’re still open, today’s unfinished tasks will be offered here. You can add them now.'}{!d.plan.id ? ' Set the main outcome first.' : ''}</p>
+        <div className="leaf-h"><span>Carried forward to {isToday ? 'today' : 'this day'} ({d.carried.length})</span>
+          {d.carried.length > 1 && <span className="actions"><button className="btn btn-ghost sm" onClick={pullAll}><Ic name="plus" size="sm" /> Add all to {isToday ? 'today' : 'this day'}</button></span>}</div>
+        <p className="meta">{isToday ? 'Unfinished tasks from earlier days. Decide on each one: whatever you choose, it moves into today’s prioritized list below, keeping its priority letter. ⋯ completes, reschedules, delegates or removes it.'
+          : 'If they’re still open, today’s unfinished tasks will be offered here. You can add them now.'}</p>
         <ul className="tl">{d.carried.map(t => { const c = carryInfo(t); return <li key={t.id}>
           <span className="sym" role="img" aria-label="Carried forward"><Ic name="chev" size="sm" /></span>
           <Pill kind={t.priority === 'A' ? 'info' : undefined}>{t.priority ? `${t.priority}${t.sequence}` : '—'}</Pill>
           <span className="txt"><span>{t.description}</span><span className="meta">{c.meta}</span>
             {c.flag && <span className="carry-flag"><Pill kind="warning">Keeps coming back</Pill>
               <button className="btn btn-ghost sm" onClick={() => askMentor(t.description)}><Ic name="sparkle" size="sm" /> Ask the mentor</button></span>}</span>
-          <span className="actions"><button className="btn btn-outline sm" onClick={() => pull(t)} disabled={!d.plan.id}>Add to {isToday ? 'today' : 'this day'}</button>
-            <button className="more-btn" onClick={() => setMenu(t)} aria-label={`More actions for ${t.description}`} aria-haspopup="dialog">⋯</button></span></li>; })}</ul>
+          <span className="actions"><button className="btn btn-outline sm" onClick={() => pull(t)}>Add to {isToday ? 'today' : 'this day'}</button>
+            <button className="more-btn" onClick={() => setCarryMenu(t)} aria-label={`Decide on ${t.description}`} aria-haspopup="dialog">⋯</button></span></li>; })}</ul>
       </>}
 
       <div className="leaf-h"><span>Prioritized daily task list</span>{d.plan.id && !past && <span className="actions"><a className="btn btn-ghost sm" href="#new-task"><Ic name="plus" size="sm" /> Add</a></span>}</div>
@@ -204,11 +215,14 @@ export function TodayPage() {
       <details className="fold" open={fold.notes} onToggle={e => setFold(f => ({ ...f, notes: (e.target as HTMLDetailsElement).open }))}>
         <summary>Daily notes &amp; decisions ({d.notes.length})</summary>
         {!past && <div className="actions" style={{ margin: '4px 0' }}><a className="btn btn-ghost sm" href="#new-note"><Ic name="plus" size="sm" /> Add note</a></div>}
-        {d.notes.length ? <ul className="ruled-list">{d.notes.map(n => <li key={n.id} className="note-row">
+        {d.notes.length ? <ul className="ruled-list journal">{d.notes.map(n => <li key={n.id} className="note-row">
+          {/* Journal stamp (owner request, 27 Oct 2026): recorded automatically when the entry is saved */}
+          <time className="note-time" dateTime={`${n.recordedDate}T${n.recordedTime}`} title={`Recorded ${shortDate(n.recordedDate)} at ${n.recordedTime}`}>
+            {n.recordedTime}{n.recordedDate !== date && <small>{shortDate(n.recordedDate)}</small>}</time>
           <span className="note-txt">{n.text}{n.reason ? <span className="muted"> — {n.reason}</span> : null}{' '}
-            <span className="meta">{n.owner ? `· ${n.owner} ` : ''}{n.followUp ? `· follow up ${shortDate(n.followUp)} ` : ''}· {n.linkLabel}</span></span>
+            <span className="meta">{n.owner ? `· ${n.owner} ` : ''}{n.followUp ? `· follow up ${shortDate(n.followUp)} ` : ''}· {n.linkLabel}{n.editedTime ? ` · edited ${n.editedDate !== n.recordedDate ? `${shortDate(n.editedDate)} ` : ''}${n.editedTime}` : ''}</span></span>
           {!past && <a className="btn btn-ghost sm" href={href('new-note', { id: n.id })} aria-label={`Edit note: ${n.text}`}><Ic name="edit" size="sm" /> Edit</a>}</li>)}<li aria-hidden="true" /></ul>
-          : <p className="meta">No notes today. Capture decisions as they happen.</p>}
+          : <p className="meta">No notes today. Capture decisions as they happen; each entry is stamped with the date and time it’s saved.</p>}
       </details>
       <details className="fold" open={fold.matrix} onToggle={e => setFold(f => ({ ...f, matrix: (e.target as HTMLDetailsElement).open }))}>
         <summary>Time Matrix{placements.length ? ` · ${placements.length} placement suggestion${placements.length > 1 ? 's' : ''}` : ''}</summary>
@@ -239,6 +253,17 @@ export function TodayPage() {
         <button className={`btn ${!place.quadrant ? 'btn-outline' : 'btn-ghost'}`} aria-pressed={!place.quadrant} onClick={() => moveTo(place, null)}><Ic name="x" size="sm" /> Not placed</button>
         <a className="btn btn-ghost" href={href('new-task', { id: place.id })} onClick={() => setPlace(null)}><Ic name="edit" size="sm" /> Edit task…</a>
       </div></Modal>}
+    {carryMenu && <Modal title="Decide on a carried task" onClose={() => setCarryMenu(null)} footer={<button className="btn btn-ghost" onClick={() => setCarryMenu(null)}>Close</button>}>
+      <p className="muted">{carryMenu.description}</p>
+      <p className="meta">Whatever you choose, the task moves onto {isToday ? 'today’s' : 'this day’s'} prioritized list with that status, so the day shows every decision.</p>
+      <div className="menu-list">
+        <button className="btn btn-ghost" onClick={() => { const t = carryMenu; setCarryMenu(null); void pull(t); }}><Ic name="plus" size="sm" /> Add to {isToday ? 'today' : 'this day'}</button>
+        <button className="btn btn-ghost" onClick={() => carryAs(carryMenu, 'In progress')}><Ic name="clock" size="sm" /> Add as in progress</button>
+        <button className="btn btn-ghost" onClick={() => carryAs(carryMenu, 'Completed')}><Ic name="check" size="sm" /> Mark completed</button>
+        <button className="btn btn-ghost" onClick={() => { setDialog({ task: carryMenu, kind: 'Rescheduled', carry: true }); setCarryMenu(null); }}><Ic name="chev" size="sm" /> Reschedule…</button>
+        <button className="btn btn-ghost" onClick={() => { setDialog({ task: carryMenu, kind: 'Delegated', carry: true }); setCarryMenu(null); }}><Ic name="share" size="sm" /> Delegate…</button>
+        <button className="btn btn-ghost" onClick={() => { setDialog({ task: carryMenu, kind: 'Removed', carry: true }); setCarryMenu(null); }}><Ic name="x" size="sm" /> Remove</button>
+      </div></Modal>}
     {menu && <Modal title="Task actions" onClose={() => setMenu(null)} footer={<button className="btn btn-ghost" onClick={() => setMenu(null)}>Close</button>}>
       <p className="muted">{menu.description}</p>
       <div className="menu-list">
@@ -250,7 +275,7 @@ export function TodayPage() {
         <a className="btn btn-ghost" href={href('new-task', { id: menu.id })} onClick={() => setMenu(null)}><Ic name="target" size="sm" /> Link to a Big Rock…</a>
       </div>
     </Modal>}
-    {dialog && <StatusDialog task={dialog.task} kind={dialog.kind} today={date} onClose={() => setDialog(null)} />}
+    {dialog && <StatusDialog task={dialog.task} kind={dialog.kind} today={date} onClose={() => setDialog(null)} carryTo={dialog.carry ? date : undefined} />}
   </div>;
 }
 

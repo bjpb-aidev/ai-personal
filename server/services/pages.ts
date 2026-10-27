@@ -89,7 +89,7 @@ export function monthGrid(db: Db, month: string) {
   const days: Record<string, { items: { kind: string; title: string; time?: string }[]; outcome: string | null; reviewed: boolean; ink: boolean }> = {};
   const day = (d: string) => (days[d] ??= { items: [], outcome: null, reviewed: false, ink: false });
   for (const p of db.all<Row>(`SELECT d.plan_date, d.main_outcome, EXISTS (SELECT 1 FROM daily_review r WHERE r.daily_plan_id = d.id) AS reviewed
-      FROM daily_plan d WHERE d.plan_date BETWEEN ? AND ?`, from, to)) Object.assign(day(p.plan_date as string), { outcome: p.main_outcome, reviewed: !!p.reviewed });
+      FROM daily_plan d WHERE d.plan_date BETWEEN ? AND ?`, from, to)) Object.assign(day(p.plan_date as string), { outcome: (p.main_outcome as string) || null, reviewed: !!p.reviewed });
   for (const i of db.all<Row>(`SELECT i.item_type, i.description, i.item_date FROM monthly_item i JOIN monthly_overview m ON m.id = i.monthly_overview_id
       WHERE m.month = ? AND i.item_date IS NOT NULL`, month)) day(i.item_date as string).items.push({ kind: i.item_type as string, title: i.description as string });
   for (const e of listEntries(db, from, to)) day(e.date).items.push({ kind: e.category === 'Big Rock' ? 'Big Rock' : 'Entry', title: e.title, time: e.start });

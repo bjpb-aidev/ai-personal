@@ -68,7 +68,9 @@ export interface Action {
   /** Carry-forward: times moved to a later day's list, and the day it was first planned for (null if never carried). */
   carryCount: number; firstPlannedDate: string | null;
 }
-export interface DailyNote { id: string; text: string; reason: string | null; owner: string | null; followUp: string | null; actionId: string | null; bigRockId: string | null; linkLabel: string; createdAt: string }
+export interface DailyNote { id: string; text: string; reason: string | null; owner: string | null; followUp: string | null; actionId: string | null; bigRockId: string | null; linkLabel: string; createdAt: string;
+  /** Journal stamp in the planner's time zone: recorded on (date, HH:MM) and last edited, if edited. */
+  recordedDate: string; recordedTime: string; editedDate: string | null; editedTime: string | null }
 export interface CalendarEntry {
   id: string; title: string; date: string; start: string; end: string; category: EntryCategory;
   bigRockId: string | null; actionId: string | null; depositId: string | null; renewalId: string | null; voicePlanId: string | null; overlaps: boolean;

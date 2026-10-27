@@ -4,7 +4,7 @@ import { Check, NotFoundError, text } from '../http.ts';
 import { plannerUser, today } from '../context.ts';
 import { ACTION_STATUS, BIG_ROCK_STATUS, MONTHLY_ITEM_TYPE, PRIORITY_CLASS, QUADRANT } from '../../shared/domain.ts';
 import type { Action, BigRock, DailyNote, MonthlyItem, WeeklyPlan } from '../../shared/domain.ts';
-import { addDays, isDate, monthLabel, monthOf, shortDate, weekStartOf } from '../../shared/dates.ts';
+import { addDays, isDate, monthLabel, monthOf, shortDate, timeIn, todayIn, weekStartOf } from '../../shared/dates.ts';
 import { createPeople, getMission } from './direction.ts';
 
 const isMonth = (s: unknown): s is string => typeof s === 'string' && /^\d{4}-(0[1-9]|1[0-2])$/.test(s);
@@ -235,18 +235,24 @@ export function setStatus(db: Db, id: string, body: Row) {
  * earlier day (owner request, 26 Oct 2026). It keeps its A–B–C priority; an In progress task stays In progress.
  * A move from another day's list is recorded so that day still shows the task as carried forward.
  */
-export function pullIntoDay(db: Db, id: string, date: string) {
+export function pullIntoDay(db: Db, id: string, date: string, body: Row = {}) {
+  const decision = text(body.status);
+  if (decision && !ACTION_STATUS.includes(decision as never)) new Check().fail('status', 'Choose a status.').done();
   return db.tx(() => {
     const a = getAction(db, id);
-    const dp = db.get<Row>('SELECT id FROM daily_plan WHERE plan_date = ?', date);
-    if (!dp) new Check().fail('planFor', 'Set the main outcome for this day first.').done();
     if (!['Not started', 'In progress', 'Rescheduled'].includes(a.status)) new Check().fail('status', 'Only unfinished tasks can be carried forward.').done();
-    if (a.dailyPlanDate === date && a.status !== 'Rescheduled') return getAction(db, id);
+    // Deciding on a carried task puts it on this day's list (owner request, 27 Oct 2026). If the day has no plan yet,
+    // one is started without a main outcome; Today keeps asking for the outcome.
+    const dp = { id: ensureDayPlan(db, date) };
+    if (a.dailyPlanDate === date && a.status !== 'Rescheduled') return decide(db, id, decision, body);
     const from = a.dailyPlanDate ? db.get<Row>('SELECT id FROM daily_plan WHERE plan_date = ?', a.dailyPlanDate) : undefined;
-    const status = a.status === 'In progress' ? 'In progress' : 'Not started';
+    const status = a.status === 'In progress' || decision === 'In progress' ? 'In progress' : 'Not started';
+    const priority = a.priority ?? 'B';
+    // Joins the end of its priority group (A3 after A1 and A2), so it never shares a number with a task already there.
+    const next = Number(db.get<Row>('SELECT COALESCE(MAX(sequence_number), 0) + 1 AS n FROM action WHERE daily_plan_id = ? AND priority_class = ?', dp.id, priority)!.n);
     db.update('action', id, {
-      daily_plan_id: dp!.id, monthly_overview_id: null, status, rescheduled_date: null,
-      priority_class: a.priority ?? 'B', sequence_number: a.sequence ?? 1, captured: 0
+      daily_plan_id: dp.id, monthly_overview_id: null, status, rescheduled_date: null,
+      priority_class: priority, sequence_number: next, captured: 0
     });
     if (status !== a.status) db.insert('action_status_change', { action_id: id, new_status: status, changed_at: db.stamp() });
     if (from && a.dailyPlanDate! < date) {
@@ -254,8 +260,36 @@ export function pullIntoDay(db: Db, id: string, date: string) {
       const n = a.carryCount + 1;
       db.audit('Status change', `“${a.description}” carried forward from ${shortDate(a.dailyPlanDate!)} to ${shortDate(date)}${n > 1 ? ` (${ordinal(n)} time)` : ''}`, 'F13');
     } else db.audit('Status change', `“${a.description}” moved onto the list for ${shortDate(date)}`, 'F13');
-    return getAction(db, id);
+    return decide(db, id, decision, body);
   });
+}
+
+/** Apply the decision taken on a carried task once it is on the day's list: Completed, Rescheduled, Delegated or Removed. */
+function decide(db: Db, id: string, decision: string | null, body: Row) {
+  if (!decision || decision === 'Not started' || decision === 'In progress') {
+    if (decision === 'In progress' && getAction(db, id).status !== 'In progress') return setStatus(db, id, { status: 'In progress' });
+    return getAction(db, id);
+  }
+  return setStatus(db, id, { ...body, status: decision });
+}
+
+/** Add every task offered as carried forward to this day, in priority order. Returns how many were added. */
+export function pullAllIntoDay(db: Db, date: string) {
+  return db.tx(() => {
+    const offered = getDay(db, date).carried;
+    for (const t of [...offered].sort((x, y) => `${x.priority ?? 'B'}${String(x.sequence ?? 99).padStart(3, '0')}`.localeCompare(`${y.priority ?? 'B'}${String(y.sequence ?? 99).padStart(3, '0')}`)))
+      pullIntoDay(db, t.id, date);
+    return { added: offered.length };
+  });
+}
+
+/** The day's plan, started without a main outcome if there isn't one yet (stored as '' until the user sets it). */
+export function ensureDayPlan(db: Db, date: string): string {
+  const dp = db.get<Row>('SELECT id FROM daily_plan WHERE plan_date = ?', date);
+  if (dp) return dp.id as string;
+  const id = db.insert('daily_plan', { plan_date: date, main_outcome: '' });
+  db.audit('Plan change', `Plan for ${shortDate(date)} started from carried-forward tasks; main outcome not set yet`, 'F10');
+  return id;
 }
 
 /** Tasks that left this day's list for a later day: shown on the day as not completed, carried forward. */
@@ -279,17 +313,20 @@ export function getDay(db: Db, date: string) {
     .sort((x, y) => (x.firstPlannedDate ?? x.dailyPlanDate ?? '').localeCompare(y.firstPlannedDate ?? y.dailyPlanDate ?? ''));
   const yesterday = db.get<Row>(`SELECT r.lesson FROM daily_review r JOIN daily_plan d ON d.id = r.daily_plan_id WHERE d.plan_date = ?`, addDays(date, -1));
   const reviewed = dp ? !!db.get('SELECT id FROM daily_review WHERE daily_plan_id = ?', dp.id) : false;
+  const tz = user.timeZone;
   const notes: DailyNote[] = db.all<Row>(`SELECT n.*, a.description AS action_desc, b.title AS big_rock_title FROM daily_note n
       LEFT JOIN action a ON a.id = n.action_id LEFT JOIN big_rock b ON b.id = n.big_rock_id WHERE n.note_date = ? ORDER BY n.created_at`, date)
     .map(n => ({
       id: n.id as string, text: n.note_text as string, reason: n.reason as string | null, owner: n.owner as string | null,
       followUp: n.follow_up_date as string | null, actionId: n.action_id as string | null, bigRockId: n.big_rock_id as string | null,
-      linkLabel: n.action_id ? `Task: ${n.action_desc}` : `Big Rock: ${n.big_rock_title}`, createdAt: n.created_at as string
+      linkLabel: n.action_id ? `Task: ${n.action_desc}` : `Big Rock: ${n.big_rock_title}`, createdAt: n.created_at as string,
+      // Journal stamp (owner request, 27 Oct 2026): when the entry was written and last edited, in the planner's time zone.
+      ...journalStamp(tz, n.created_at as string, n.updated_at as string)
     }));
   const weekStart = weekStartOf(date, user.weekStartDay);
   return {
     date, today: today(db), weekStart,
-    plan: { id: (dp?.id as string) ?? null, date, outcome: (dp?.main_outcome as string) ?? null, bigRockId: (dp?.big_rock_id as string) ?? null },
+    plan: { id: (dp?.id as string) ?? null, date, outcome: (dp?.main_outcome as string) || null, bigRockId: (dp?.big_rock_id as string) ?? null },
     tasks, carried, carriedOut: dp ? carriedOut(db, dp.id as string) : [], notes, reviewed,
     yesterdayLesson: (yesterday?.lesson as string | null) ?? null,
     bigRocks: bigRocksForWeek(db, weekStart)
@@ -308,6 +345,14 @@ export function saveOutcome(db: Db, date: string, body: Row) {
     if (dp) { db.update('daily_plan', dp.id as string, values); return dp.id as string; }
     return db.insert('daily_plan', { plan_date: date, ...values });
   });
+}
+
+/** Date and time an entry was recorded, and when it was last edited (only if later than a minute after), in time zone tz. */
+export function journalStamp(tz: string, created: string, updated: string) {
+  const c = new Date(created), u = new Date(updated);
+  const edited = u.getTime() - c.getTime() > 60_000;
+  return { recordedDate: todayIn(tz, c), recordedTime: timeIn(tz, c),
+    editedDate: edited ? todayIn(tz, u) : null, editedTime: edited ? timeIn(tz, u) : null };
 }
 
 /** Validates the note form (SCR-025); shared by add and edit. */

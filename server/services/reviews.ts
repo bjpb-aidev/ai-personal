@@ -16,7 +16,7 @@ export function getDailyReview(db: Db, date: string) {
   const r = dp ? db.get<Row>('SELECT * FROM daily_review WHERE daily_plan_id = ?', dp.id) : undefined;
   const out = dp ? carriedOut(db, dp.id as string) : [];
   return {
-    date, plan: dp ? { outcome: dp.main_outcome as string } : null,
+    date, plan: dp ? { outcome: (dp.main_outcome as string) || null } : null,
     completed: tasks.filter(t => t.status === 'Completed').length, total: tasks.length + out.length, carriedOut: out,
     open: tasks.filter(t => t.status === 'Not started' || t.status === 'In progress'),
     review: r ? { comparison: r.outcome_comparison as string, lesson: r.lesson as string | null, savedAt: r.updated_at as string } : null

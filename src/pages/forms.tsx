@@ -271,12 +271,13 @@ export function NoteForm({ id }: { id?: string }) {
     const links = [...day.data!.tasks.map(t => [`action:${t.id}`, `Task: ${t.description}`] as [string, string]), ...day.data!.bigRocks.map(b => [`bigrock:${b.id}`, `Big Rock: ${b.title}`] as [string, string])];
     const n = id ? day.data!.notes.find(x => x.id === id) : undefined;
     if (id && !n) return <div className="state"><h4>Note not found</h4><p>It may belong to another day. Go to that day on Today and choose Edit there.</p><a className="btn btn-primary" href="#today">Back to Today</a></div>;
+    const stamp = n ? `Recorded ${shortDate(n.recordedDate)} at ${n.recordedTime}${n.editedTime ? `, last edited ${shortDate(n.editedDate)} at ${n.editedTime}` : ''}. Saving records this edit’s time too.` : null;
     const initial = n ? { text: n.text, reason: n.reason ?? '', owner: n.owner ?? '', followUp: n.followUp ?? '', link: n.actionId ? `action:${n.actionId}` : `bigrock:${n.bigRockId}` }
       : { text: '', reason: '', owner: '', followUp: '', link: '' };
-    return <NoteInner date={me.data!.today} links={links} id={id} initial={initial} />;
+    return <NoteInner date={me.data!.today} links={links} id={id} initial={initial} stamp={stamp} />;
   }}</Loaded>;
 }
-function NoteInner({ date, links, id, initial }: { date: string; links: [string, string][]; id?: string; initial: Record<'text' | 'reason' | 'owner' | 'followUp' | 'link', string> }) {
+function NoteInner({ date, links, id, initial, stamp }: { date: string; links: [string, string][]; id?: string; initial: Record<'text' | 'reason' | 'owner' | 'followUp' | 'link', string>; stamp: string | null }) {
   const done = useDone();
   const form = useForm({ initial,
     rules: { text: req('Enter the note.'), link: req('Choose the task or Big Rock this note belongs to.') },
@@ -285,6 +286,7 @@ function NoteInner({ date, links, id, initial }: { date: string; links: [string,
       await done(id ? 'Note updated.' : 'Note saved.', '#today');
     } });
   return <FormPage form={form} back={['#today', 'Today']} eyebrow="Today" title={id ? 'Edit note' : 'New note'} submitLabel="Save note">
+    <p className="meta"><Ic name="clock" size="sm" /> {stamp ?? `Date and time are recorded automatically when you save, like a journal entry (${shortDate(date)}).`}</p>
     <TextArea f={form.field('text')} label="Note or decision" required />
     <TextField f={form.field('reason')} label="Reason" />
     <TextField f={form.field('owner')} label="Owner" help="Who owns the follow-up. Kept private to you." />

@@ -13,21 +13,22 @@ export type StatusDialogKind = 'Rescheduled' | 'Delegated' | 'Removed';
 export function useSetStatus() {
   const refresh = useRefresh();
   const { toast } = useToast();
-  return async (a: Pick<Action, 'id' | 'description' | 'status'>, body: Record<string, unknown>, opts: { undo?: boolean; quiet?: boolean } = {}) => {
-    const prev = a.status;
-    const updated = await api.post<Action>(`/actions/${a.id}/status`, body);
+  return async (a: Pick<Action, 'id' | 'description' | 'status'>, body: Record<string, unknown>, opts: { undo?: boolean; quiet?: boolean; carryTo?: string } = {}) => {
+    const prev = opts.carryTo ? 'Not started' : a.status;
+    // A decision on a carried-forward task first puts it on that day's list, then applies the status (27 Oct 2026).
+    const updated = await api.post<Action>(opts.carryTo ? `/days/${opts.carryTo}/pull/${a.id}` : `/actions/${a.id}/status`, body);
     await refresh();
     if (opts.quiet) return updated;
     const undo = { label: 'Undo', run: async () => { await api.post(`/actions/${a.id}/status`, { status: prev, undo: true, ...(prev === 'Rescheduled' ? { date: updated.rescheduledDate } : {}) }).catch(() => toast('Couldn’t undo.', 'error')); await refresh(); toast('Change undone.', 'info'); } };
     const msg = body.status === 'Completed' ? `Completed: ${a.description}.` : body.status === 'Rescheduled' ? `Rescheduled to ${shortDate(String(body.date))}.`
       : body.status === 'Delegated' ? `Delegated to ${updated.delegatedOwnerName}.` : body.status === 'Removed' ? 'Task removed from the list.' : `Status set to ${body.status}.`;
     // Undo can restore everything except a delegation, whose previous owner may not exist; prev state Rescheduled needs its date.
-    toast(msg, 'success', opts.undo !== false && prev !== 'Rescheduled' && prev !== 'Delegated' ? undo : undefined);
+    toast(opts.carryTo ? `${msg} It’s on the day’s list.` : msg, 'success', opts.undo !== false && prev !== 'Rescheduled' && prev !== 'Delegated' ? undo : undefined);
     return updated;
   };
 }
 
-export function StatusDialog({ task, kind, today, onClose }: { task: Action; kind: StatusDialogKind; today: string; onClose: () => void }) {
+export function StatusDialog({ task, kind, today, onClose, carryTo }: { task: Action; kind: StatusDialogKind; today: string; onClose: () => void; carryTo?: string }) {
   const [date, setDate] = useState(addDays(today, 1));
   const [owner, setOwner] = useState('');
   const [newOwner, setNewOwner] = useState('');
@@ -41,7 +42,7 @@ export function StatusDialog({ task, kind, today, onClose }: { task: Action; kin
     if (kind === 'Delegated' && !owner && !newOwner.trim()) { setError('Choose who owns it.'); document.getElementById('sd-field')?.focus(); return; }
     setSaving(true);
     try {
-      await setStatus(task, kind === 'Rescheduled' ? { status: kind, date } : kind === 'Delegated' ? { status: kind, ownerId: owner || undefined, newOwnerName: owner ? undefined : newOwner } : { status: kind }, { undo: kind === 'Removed' });
+      await setStatus(task, kind === 'Rescheduled' ? { status: kind, date } : kind === 'Delegated' ? { status: kind, ownerId: owner || undefined, newOwnerName: owner ? undefined : newOwner } : { status: kind }, { undo: kind === 'Removed', carryTo });
       onClose();
     } catch (e) {
       setError(e instanceof ApiError ? Object.values(e.errors)[0] ?? e.message : 'Couldn’t save.');
