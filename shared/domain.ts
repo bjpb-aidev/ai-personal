@@ -67,6 +67,8 @@ export interface Action {
   bigRockId: string | null; bigRockTitle: string | null; rescheduleCount: number; captured: boolean; sessions: Session[];
   /** Carry-forward: times moved to a later day's list, and the day it was first planned for (null if never carried). */
   carryCount: number; firstPlannedDate: string | null;
+  /** Big Rocks, goals, roles and values the task links to (27 Oct 2026). */
+  links: NoteLink[];
 }
 /** A note's link to a task, Big Rock, goal, role or value; key is "kind:id". */
 export interface NoteLink { key: string; kind: 'action' | 'bigrock' | 'goal' | 'role' | 'value'; kindLabel: string; label: string }

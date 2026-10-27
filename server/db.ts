@@ -232,6 +232,16 @@ export const MIGRATIONS: string[] = [
   INSERT INTO daily_note_link (id, daily_note_id, big_rock_id, created_at, created_by, updated_at, updated_by)
     SELECT lower(hex(randomblob(16))), note_id, big_rock_id, created_at, created_by, updated_at, updated_by FROM note_link_copy WHERE big_rock_id IS NOT NULL;
   DROP TABLE note_link_copy;
+  `,
+  // ---- Task links (owner request, 27 Oct 2026): a task links to several Big Rocks, goals, roles and values, like notes ----
+  `
+  -- action.big_rock_id stays as the task's first Big Rock link, so planning indicators and the mentor keep working.
+  CREATE TABLE action_link (id TEXT PRIMARY KEY, action_id TEXT NOT NULL REFERENCES action(id),
+    big_rock_id TEXT REFERENCES big_rock(id), goal_id TEXT REFERENCES goal(id), role_id TEXT REFERENCES role(id), value_id TEXT REFERENCES value(id),
+    ${AUDIT_COLS}, CHECK ((big_rock_id IS NOT NULL) + (goal_id IS NOT NULL) + (role_id IS NOT NULL) + (value_id IS NOT NULL) = 1));
+  CREATE INDEX action_link_action ON action_link(action_id);
+  INSERT INTO action_link (id, action_id, big_rock_id, created_at, created_by, updated_at, updated_by)
+    SELECT lower(hex(randomblob(16))), id, big_rock_id, created_at, created_by, updated_at, updated_by FROM action WHERE big_rock_id IS NOT NULL;
   `
 ];
 

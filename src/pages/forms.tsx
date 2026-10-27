@@ -231,13 +231,12 @@ export function TaskForm({ id, list, quadrant }: { id?: string; list?: string; q
     const a = action.data;
     const planFor = a ? (a.dailyPlanDate ? 'day' : 'month') : list === 'month' || !day.data!.plan.id ? 'month' : 'day';
     const nextSeq = (p: string) => String(Math.max(0, ...day.data!.tasks.filter(t => t.priority === p).map(t => t.sequence ?? 0)) + 1);
-    return <TaskInner me={me.data!} id={id} hasDayPlan={!!day.data!.plan.id} nextSeq={nextSeq}
-      rocks={day.data!.bigRocks.map(b => [b.id, b.title] as [string, string])}
-      initial={{ description: a?.description ?? '', planFor: a?.captured ? 'day' : planFor, priority: a?.priority ?? '', sequence: a?.sequence ? String(a.sequence) : '', bigRockId: a?.bigRockId ?? '', quadrant: a?.quadrant ?? (quadrant && (QUADRANT as readonly string[]).includes(quadrant) ? quadrant : ''), planningResponse: a?.planningResponse ?? '' }} />;
+    return <TaskInner me={me.data!} id={id} hasDayPlan={!!day.data!.plan.id} nextSeq={nextSeq} known={a?.links ?? []}
+      initial={{ description: a?.description ?? '', planFor: a?.captured ? 'day' : planFor, priority: a?.priority ?? '', sequence: a?.sequence ? String(a.sequence) : '', link: (a?.links ?? []).map(l => l.key).join(','), quadrant: a?.quadrant ?? (quadrant && (QUADRANT as readonly string[]).includes(quadrant) ? quadrant : ''), planningResponse: a?.planningResponse ?? '' }} />;
   }}</Loaded>;
 }
-type TaskValues = Record<'description' | 'planFor' | 'priority' | 'sequence' | 'bigRockId' | 'quadrant' | 'planningResponse', string>;
-function TaskInner({ me, id, hasDayPlan, nextSeq, rocks, initial }: { me: Me; id?: string; hasDayPlan: boolean; nextSeq: (p: string) => string; rocks: [string, string][]; initial: TaskValues }) {
+type TaskValues = Record<'description' | 'planFor' | 'priority' | 'sequence' | 'link' | 'quadrant' | 'planningResponse', string>;
+function TaskInner({ me, id, hasDayPlan, nextSeq, known, initial }: { me: Me; id?: string; hasDayPlan: boolean; nextSeq: (p: string) => string; known: NoteLink[]; initial: TaskValues }) {
   const done = useDone();
   const back: [string, string] = initial.planFor === 'month' || id ? ['#month', monthLabel(me.month)] : ['#today', 'Today'];
   const form = useForm<TaskValues>({ initial,
@@ -248,7 +247,7 @@ function TaskInner({ me, id, hasDayPlan, nextSeq, rocks, initial }: { me: Me; id
       sequence: v => (v && !/^[1-9]\d*$/.test(v) ? 'Enter a whole number from 1.' : undefined)
     },
     submit: async v => {
-      const body = { ...v, date: me.today, month: me.month, sequence: v.sequence || (v.priority ? nextSeq(v.priority) : '') };
+      const body = { ...v, links: v.link.split(',').filter(Boolean), date: me.today, month: me.month, sequence: v.sequence || (v.priority ? nextSeq(v.priority) : '') };
       if (id) await api.put(`/actions/${id}`, body); else await api.post('/actions', body);
       await done(id ? 'Task updated.' : 'Task saved.', v.planFor === 'day' ? '#today' : '#month');
     } });
@@ -257,7 +256,9 @@ function TaskInner({ me, id, hasDayPlan, nextSeq, rocks, initial }: { me: Me; id
     <Radios f={form.field('planFor')} label="Plan for" required options={[['day', 'Today'], ['month', `${monthLabel(me.month).split(' ')[0]} master task list`]]} />
     <Select f={form.field('priority')} label="Priority" required={form.values.planFor === 'day'} options={[['A', 'A — vital'], ['B', 'B — important'], ['C', 'C — optional']]} placeholder="Choose…" />
     <TextField f={form.field('sequence')} label="Sequence" type="number" help={form.values.priority ? `Leave empty for ${form.values.priority}${nextSeq(form.values.priority)}.` : 'Order within its priority (1, 2, 3…).'} />
-    <Select f={form.field('bigRockId')} label="Big Rock it advances" options={rocks} placeholder={rocks.length ? 'None' : 'No Big Rocks this week'} />
+    {/* Linked to (owner request, 27 Oct 2026): replaces "Big Rock it advances"; several Big Rocks, goals, roles and values */}
+    <LinkPicker f={form.field('link')} date={me.today} weekStart={me.weekStart} known={known} kinds={['bigrock', 'goal', 'role', 'value']}
+      help="Optional. What this task serves: Big Rocks, goals, roles or values. Link as many as fit." />
     <details open={!!initial.quadrant}><summary>More options</summary><div className="form" style={{ marginTop: 12 }}>
       <Select f={form.field('quadrant')} label="Time Matrix quadrant" options={QUADRANT.map(q => [q, `Quadrant ${q}`] as [string, string])} placeholder="Not placed" />
       <TextField f={form.field('planningResponse')} label="Planning response" help="E.g. do, schedule and protect, redirect, reduce." />
@@ -294,7 +295,7 @@ function NoteInner({ date, weekStart, known, id, initial, stamp }: { date: strin
     <TextField f={form.field('reason')} label="Reason" />
     <TextField f={form.field('owner')} label="Owner" help="Who owns the follow-up. Kept private to you." />
     <TextField f={form.field('followUp')} label="Follow-up date" type="date" />
-    <LinkPicker f={form.field('link')} date={date} weekStart={weekStart} known={known} />
+    <LinkPicker f={form.field('link')} date={date} weekStart={weekStart} known={known} required />
   </FormPage>;
 }
 
@@ -302,7 +303,9 @@ type NewKind = 'value' | 'role' | 'goal' | 'bigrock';
 const KIND_LABEL: Record<NoteLink['kind'], string> = { action: 'Task', bigrock: 'Big Rock', goal: 'Goal', role: 'Role', value: 'Value' };
 
 /** Several links of five kinds: chosen ones as removable chips, a grouped list to add more, and Create new. */
-function LinkPicker({ f, date, weekStart, known }: { f: FieldProps; date: string; weekStart: string; known: NoteLink[] }) {
+function LinkPicker({ f, date, weekStart, known, kinds = ['action', 'bigrock', 'goal', 'role', 'value'], required = false, help }: {
+  f: FieldProps; date: string; weekStart: string; known: NoteLink[]; kinds?: NoteLink['kind'][]; required?: boolean; help?: string;
+}) {
   const day = useDay(date); const goals = useGoals(); const roles = useRoles(); const values = useValues();
   const [creating, setCreating] = useState<NewKind | null>(null);
   const groups: [NoteLink['kind'], string, [string, string][]][] = [
@@ -312,6 +315,9 @@ function LinkPicker({ f, date, weekStart, known }: { f: FieldProps; date: string
     ['role', 'Roles', (roles.data ?? []).filter(r => r.isActive).map(r => [`role:${r.id}`, r.name])],
     ['value', 'Values', (values.data ?? []).map(v => [`value:${v.id}`, v.name])]
   ];
+  const shown = groups.filter(([k]) => kinds.includes(k));
+  const names = kinds.map(k => KIND_LABEL[k].replace(/^(Task|Goal|Role|Value)$/, m => m.toLowerCase()));
+  const what = names.length > 1 ? `${names.slice(0, -1).join(', ')} or ${names.at(-1)}` : names[0];
   const label = new Map<string, string>(known.map(k => [k.key, k.label]));
   for (const [, , opts] of groups) for (const [k, l] of opts) label.set(k, l);
   const chosen = f.value ? f.value.split(',').filter(Boolean) : [];
@@ -319,18 +325,18 @@ function LinkPicker({ f, date, weekStart, known }: { f: FieldProps; date: string
   const kindOf = (key: string) => KIND_LABEL[key.split(':')[0] as NoteLink['kind']] ?? 'Link';
 
   return <div className={`field ${f.error ? 'invalid' : ''}`}>
-    <label htmlFor={f.id}>Linked to <span className="req" aria-hidden="true">*</span></label>
+    <label htmlFor={f.id}>Linked to {required && <span className="req" aria-hidden="true">*</span>}</label>
     {chosen.length > 0 && <ul className="link-chips" aria-label="Linked items">{chosen.map(k => <li key={k} className="chip">
       <span className="meta">{kindOf(k)}</span> {label.get(k) ?? 'Item'}
       <button type="button" className="icon-btn sm" onClick={() => set(chosen.filter(x => x !== k))} aria-label={`Remove link to ${label.get(k) ?? 'item'}`}><Ic name="x" size="sm" /></button></li>)}</ul>}
-    <select id={f.id} value="" aria-invalid={!!f.error} aria-required="true" aria-describedby={`${f.id}-msg ${f.id}-help`}
+    <select id={f.id} value="" aria-invalid={!!f.error} aria-required={required || undefined} aria-describedby={`${f.id}-msg ${f.id}-help`}
       onChange={e => { if (e.target.value) set([...chosen, e.target.value]); }} onBlur={f.onBlur}>
-      <option value="">{chosen.length ? 'Add another link…' : 'Choose a task, Big Rock, goal, role or value…'}</option>
-      {groups.map(([kind, name, opts]) => <optgroup key={kind} label={name}>
+      <option value="">{chosen.length ? 'Add another link…' : `Choose a ${what}…`}</option>
+      {shown.map(([kind, name, opts]) => <optgroup key={kind} label={name}>
         {opts.filter(([k]) => !chosen.includes(k)).map(([k, l]) => <option key={k} value={k}>{l}</option>)}
         {!opts.some(([k]) => !chosen.includes(k)) && <option disabled value="">{opts.length ? 'All linked' : 'None yet'}</option>}</optgroup>)}
     </select>
-    <span className="help" id={`${f.id}-help`}>Link as many as fit. Missing one? Create it:{' '}
+    <span className="help" id={`${f.id}-help`}>{help ?? 'Link as many as fit.'} Missing one? Create it:{' '}
       {(['value', 'role', 'goal', 'bigrock'] as NewKind[]).map(k => <button key={k} type="button" className="btn btn-ghost sm" onClick={() => setCreating(k)}><Ic name="plus" size="sm" /> {KIND_LABEL[k]}</button>)}</span>
     <span className="msg" id={`${f.id}-msg`}>{f.error && <><Ic name="alert" size="sm" />{f.error}</>}</span>
     {creating && <QuickCreate kind={creating} weekStart={weekStart} roles={(roles.data ?? []).filter(r => r.isActive)} goals={(goals.data ?? []).filter(g => g.status === 'Active')}

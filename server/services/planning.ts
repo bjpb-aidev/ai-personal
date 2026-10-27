@@ -142,6 +142,7 @@ function actionsWhere(db: Db, where: string, ...params: unknown[]): Action[] {
     bigRockId: r.big_rock_id as string | null, bigRockTitle: r.big_rock_title as string | null,
     rescheduleCount: Number(r.resched), captured: !!r.captured,
     carryCount: Number(r.carries), firstPlannedDate: (r.first_date as string | null) ?? null,
+    links: readLinks(db, 'action', r.id as string),
     sessions: sessions.filter(s => s.action_id === r.id).map(s => ({
       id: s.id as string, date: (s.start_at as string).slice(0, 10), start: (s.start_at as string).slice(11, 16), end: (s.end_at as string).slice(11, 16)
     }))
@@ -169,27 +170,35 @@ function actionValues(db: Db, body: Row) {
   }
   const seq = body.sequence === '' || body.sequence == null ? 1 : Number(body.sequence);
   if (planFor === 'day' && !(Number.isInteger(seq) && seq > 0)) c.fail('sequence', 'Enter a whole number from 1.');
-  if (text(body.bigRockId) && !db.get('SELECT id FROM big_rock WHERE id = ?', body.bigRockId)) c.fail('bigRockId', 'Choose one of this week’s Big Rocks.');
+  // Links (owner request, 27 Oct 2026): several Big Rocks, goals, roles and values. Older callers may still send bigRockId.
+  const hasLinks = Array.isArray(body.links) || typeof body.link === 'string';
+  if (!hasLinks && text(body.bigRockId) && !db.get('SELECT id FROM big_rock WHERE id = ?', body.bigRockId)) c.fail('bigRockId', 'Choose one of this week’s Big Rocks.');
+  const links = hasLinks ? parseLinks(db, body, ['bigrock', 'goal', 'role', 'value'], c)
+    : text(body.bigRockId) ? [{ kind: 'bigrock' as const, column: 'big_rock_id', id: body.bigRockId as string }] : [];
   if (text(body.quadrant)) c.oneOf('quadrant', body.quadrant, QUADRANT, 'Choose a quadrant.');
   c.done();
   const overviewId = planFor === 'month' ? ensureOverview(db, isMonth(body.month) ? body.month : monthOf(today(db))) : null;
-  return {
+  return { links, values: {
     description, daily_plan_id: dailyPlanId, monthly_overview_id: overviewId,
     priority_class: planFor === 'day' ? body.priority : (text(body.priority) ?? null),
     sequence_number: planFor === 'day' ? seq : (text(body.priority) ? seq : null),
-    big_rock_id: text(body.bigRockId), time_matrix_quadrant: text(body.quadrant), planning_response: text(body.planningResponse)
-  };
+    // The first Big Rock link, kept on the task for indicators, the Time Matrix and the mentor.
+    big_rock_id: links.find(l => l.kind === 'bigrock')?.id ?? null, time_matrix_quadrant: text(body.quadrant), planning_response: text(body.planningResponse)
+  } };
 }
 
 export function createAction(db: Db, body: Row) {
-  return db.tx(() => db.insert('action', { ...actionValues(db, body), status: 'Not started', captured: 0 }));
+  const { values, links } = actionValues(db, body);
+  return db.tx(() => { const id = db.insert('action', { ...values, status: 'Not started', captured: 0 }); writeLinks(db, 'action', id, links); return id; });
 }
 
 /** Edit or organise a task (e.g. a captured task moved to a day, given a priority and a Big Rock). */
 export function updateAction(db: Db, id: string, body: Row) {
   return db.tx(() => {
     getAction(db, id);
-    db.update('action', id, { ...actionValues(db, body), captured: 0 });
+    const { values, links } = actionValues(db, body);
+    db.update('action', id, { ...values, captured: 0 });
+    writeLinks(db, 'action', id, links);
   });
 }
 
@@ -316,7 +325,7 @@ export function getDay(db: Db, date: string) {
   const tz = user.timeZone;
   const notes: DailyNote[] = db.all<Row>(`SELECT n.* FROM daily_note n WHERE n.note_date = ? ORDER BY n.created_at`, date)
     .map(n => {
-      const links = noteLinks(db, n.id as string);
+      const links = readLinks(db, 'note', n.id as string);
       return {
         id: n.id as string, text: n.note_text as string, reason: n.reason as string | null, owner: n.owner as string | null,
         followUp: n.follow_up_date as string | null, links, linkLabel: links.map(l => `${l.kindLabel}: ${l.label}`).join(' · '), createdAt: n.created_at as string,
@@ -356,7 +365,8 @@ export function journalStamp(tz: string, created: string, updated: string) {
     editedDate: edited ? todayIn(tz, u) : null, editedTime: edited ? timeIn(tz, u) : null };
 }
 
-// ---------- Note links (owner request, 27 Oct 2026): tasks, Big Rocks, goals, roles and values; several per note ----------
+// ---------- Links (owner request, 27 Oct 2026) ----------
+// Notes link to tasks, Big Rocks, goals, roles and values; tasks link to Big Rocks, goals, roles and values. Several per item.
 const LINK_KINDS = {
   action: { column: 'action_id', table: 'action', label: 'Task', name: 'description' },
   bigrock: { column: 'big_rock_id', table: 'big_rock', label: 'Big Rock', name: 'title' },
@@ -366,52 +376,63 @@ const LINK_KINDS = {
 } as const;
 type LinkKind = keyof typeof LINK_KINDS;
 const KIND_ORDER: LinkKind[] = ['action', 'bigrock', 'goal', 'role', 'value'];
+const LINK_TABLES = { note: { table: 'daily_note_link', owner: 'daily_note_id' }, action: { table: 'action_link', owner: 'action_id' } } as const;
+type ParsedLink = { kind: LinkKind; column: string; id: string };
 
-/** A note's links, as "kind:id" keys with display labels, in a fixed kind order. */
-function noteLinks(db: Db, noteId: string): NoteLink[] {
-  const rows = db.all<Row>('SELECT * FROM daily_note_link WHERE daily_note_id = ? ORDER BY created_at, id', noteId);
+/** An item's links as "kind:id" keys with display labels, in a fixed kind order. */
+function readLinks(db: Db, of: keyof typeof LINK_TABLES, ownerId: string): NoteLink[] {
+  const t = LINK_TABLES[of];
+  const rows = db.all<Row>(`SELECT * FROM ${t.table} WHERE ${t.owner} = ? ORDER BY created_at, id`, ownerId);
   const out: NoteLink[] = [];
   for (const kind of KIND_ORDER) {
     const k = LINK_KINDS[kind];
+    if (k.column === t.owner) continue; // action_link.action_id is the owning task, not a link
     for (const r of rows) {
-      const id = r[k.column] as string | null;
+      const id = r[k.column] as string | null | undefined;
       if (!id) continue;
-      const t = db.get<Row>(`SELECT ${k.name} AS n FROM ${k.table} WHERE id = ?`, id);
-      out.push({ key: `${kind}:${id}`, kind, kindLabel: k.label, label: (t?.n as string) ?? '(deleted)' });
+      const x = db.get<Row>(`SELECT ${k.name} AS n FROM ${k.table} WHERE id = ?`, id);
+      out.push({ key: `${kind}:${id}`, kind, kindLabel: k.label, label: (x?.n as string) ?? '(deleted)' });
     }
   }
   return out;
 }
 
-/** Validates the note form (SCR-025); shared by add and edit. Links come as "kind:id" keys; at least one is needed. */
-function noteValues(db: Db, body: Row) {
-  const note = text(body.text);
+/** Reads "kind:id" keys from body.links (array) or body.link (comma list); checks each kind is allowed and the item exists. */
+function parseLinks(db: Db, body: Row, allowed: LinkKind[], c: Check): ParsedLink[] {
   const raw = Array.isArray(body.links) ? body.links as unknown[] : typeof body.link === 'string' ? body.link.split(',') : [];
   const keys = [...new Set(raw.filter((x): x is string => typeof x === 'string' && x.includes(':')).map(x => x.trim()))];
-  const c = new Check().require('text', note, 'Enter the note.');
-  const links: { column: string; id: string }[] = [];
+  const out: ParsedLink[] = [];
   for (const key of keys) {
     const [kind, id] = key.split(':') as [LinkKind, string];
-    const k = LINK_KINDS[kind];
+    const k = allowed.includes(kind) ? LINK_KINDS[kind] : undefined;
     if (!k || !db.get(`SELECT id FROM ${k.table} WHERE id = ?`, id)) { c.fail('link', 'One of the linked items no longer exists. Remove it and choose again.'); break; }
-    links.push({ column: k.column, id });
+    out.push({ kind, column: k.column, id });
   }
-  if (!keys.length) c.fail('link', 'Link the note to at least one task, Big Rock, goal, role or value.');
+  return out;
+}
+
+function writeLinks(db: Db, of: keyof typeof LINK_TABLES, ownerId: string, links: ParsedLink[]) {
+  const t = LINK_TABLES[of];
+  db.run(`DELETE FROM ${t.table} WHERE ${t.owner} = ?`, ownerId);
+  for (const l of links) db.insert(t.table, { [t.owner]: ownerId, [l.column]: l.id });
+}
+
+/** Validates the note form (SCR-025); shared by add and edit. At least one link is needed. */
+function noteValues(db: Db, body: Row) {
+  const note = text(body.text);
+  const c = new Check().require('text', note, 'Enter the note.');
+  const links = parseLinks(db, body, KIND_ORDER, c);
+  if (!links.length) c.fail('link', 'Link the note to at least one task, Big Rock, goal, role or value.');
   if (text(body.followUp) && !isDate(body.followUp)) c.fail('followUp', 'Enter a valid date.');
   c.done();
   return { values: { note_text: note, reason: text(body.reason), owner: text(body.owner), follow_up_date: text(body.followUp) }, links };
-}
-
-function writeLinks(db: Db, noteId: string, links: { column: string; id: string }[]) {
-  db.run('DELETE FROM daily_note_link WHERE daily_note_id = ?', noteId);
-  for (const l of links) db.insert('daily_note_link', { daily_note_id: noteId, [l.column]: l.id });
 }
 
 export function saveNote(db: Db, body: Row) {
   const { values, links } = noteValues(db, body);
   return db.tx(() => {
     const id = db.insert('daily_note', { ...values, note_date: isDate(body.date) ? body.date : today(db) });
-    writeLinks(db, id, links);
+    writeLinks(db, 'note', id, links);
     return id;
   });
 }
@@ -426,7 +447,7 @@ export function noteDate(db: Db, id: string) {
 /** Edit a note or decision (owner request, 23 Oct 2026). It stays on its day. */
 export function updateNote(db: Db, id: string, body: Row) {
   const { values, links } = noteValues(db, body);
-  return db.tx(() => { noteDate(db, id); db.update('daily_note', id, values); writeLinks(db, id, links); return id; });
+  return db.tx(() => { noteDate(db, id); db.update('daily_note', id, values); writeLinks(db, 'note', id, links); return id; });
 }
 
 /** Place a task in a Time Matrix quadrant, or take it out (null), from the matrix on Today (owner request, 23 Oct 2026). */

@@ -24,6 +24,8 @@ const SYM: Record<string, [IconName, string]> = {
   Completed: ['check', 'Completed'], 'In progress': ['clock', 'In progress'], Rescheduled: ['chev', 'Rescheduled'],
   Delegated: ['share', 'Delegated'], Removed: ['x', 'Removed'], 'Not started': ['circle', 'Not started']
 };
+/** What a task is linked to, e.g. "Big Rock: Pilot review · Value: Integrity" (27 Oct 2026). */
+const linkText = (t: Action) => (t.links?.length ? t.links.map(l => `${l.kindLabel}: ${l.label}`).join(' · ') : t.bigRockTitle ? `Big Rock: ${t.bigRockTitle}` : '');
 const isOpen = (t: Action) => t.status === 'Not started' || t.status === 'In progress';
 const QUADS: [string, string, string][] = [['I', 'Urgent & important', 'Do'], ['II', 'Not urgent & important', 'Schedule and protect'], ['III', 'Urgent & not important', 'Question, redirect or delegate'], ['IV', 'Neither', 'Reduce or remove']];
 
@@ -100,7 +102,7 @@ export function TodayPage() {
     const open = Math.max(1, daysBetween(from, date!));
     const moved = Math.max(t.rescheduleCount, t.carryCount);
     return { meta: [`From ${shortDate(from)}`, `${open} day${open === 1 ? '' : 's'} open`, t.carryCount ? `carried ${t.carryCount} time${t.carryCount === 1 ? '' : 's'}` : '',
-      t.status === 'In progress' ? 'In progress' : '', t.bigRockTitle ? `Big Rock: ${t.bigRockTitle}` : ''].filter(Boolean).join(' · '), flag: open >= 3 || moved >= 3 };
+      t.status === 'In progress' ? 'In progress' : '', linkText(t)].filter(Boolean).join(' · '), flag: open >= 3 || moved >= 3 };
   };
 
   const symLabel = (t: Action) => t.status === 'Completed' || t.status === 'Removed' ? `Status: ${t.status}. Reopen ${t.description}.` : `Status: ${t.status}. Mark ${t.description} as completed.`;
@@ -108,7 +110,7 @@ export function TodayPage() {
     t.status === 'Rescheduled' && t.rescheduledDate ? `Rescheduled to ${shortDate(t.rescheduledDate)} · ${t.rescheduleCount} time${t.rescheduleCount === 1 ? '' : 's'}` : '',
     t.status === 'Delegated' ? `Delegated to ${t.delegatedOwnerName}` : t.status === 'In progress' ? 'In progress' : '',
     t.sessions.length ? `Scheduled ${t.sessions.map(s => `${DAYS[new Date(s.date + 'T00:00:00').getDay()]} ${s.start}–${s.end}`).join(', ')}` : '',
-    t.bigRockTitle ? `Big Rock: ${t.bigRockTitle}` : ''
+    linkText(t)
   ].filter(Boolean).join(' · ');
 
   return <div className="spread">
@@ -135,7 +137,7 @@ export function TodayPage() {
 
       {past ? null : next ? <div className="next-act" role="group" aria-labelledby="next-h">
         <span className="grow"><span className="eyebrow" id="next-h">Next action</span><strong>{next.priority}{next.sequence} · {next.description}</strong>
-          {next.bigRockTitle && <span className="meta">Big Rock: {next.bigRockTitle}</span>}</span>
+          {linkText(next) && <span className="meta">{linkText(next)}</span>}</span>
         <span className="actions">
           <button className="btn btn-primary sm" onClick={() => toggle(next)} aria-label={`Mark ${next.description} as completed`}><Ic name="check" size="sm" /> Done</button>
           {!next.sessions.length && <a className="btn btn-outline sm" href={href('new-entry', { task: next.id, date })}><Ic name="calendar" size="sm" /> Schedule</a>}
@@ -190,7 +192,7 @@ export function TodayPage() {
             <span className="txt"><span>{t.description}</span><span className="meta">Not completed · carried forward to {shortDate(t.toDate)}</span></span><span />
           </li>)}</ul>
           <div className="legend-sm" aria-label="Status symbols">{Object.entries(SYM).map(([k, [icon]]) => <span key={k}><Ic name={icon} size="sm" />{k}</span>)}</div>
-          <p className="meta">Tap a status circle to complete a task (Undo is offered). ⋯ holds reschedule, delegate, remove, schedule and Big Rock link.</p>
+          <p className="meta">Tap a status circle to complete a task (Undo is offered). ⋯ holds reschedule, delegate, remove, schedule and links.</p>
         </>}
 
       <div className="boxes">
@@ -272,7 +274,7 @@ export function TodayPage() {
         <button className="btn btn-ghost" onClick={() => { setDialog({ task: menu, kind: 'Delegated' }); setMenu(null); }}><Ic name="share" size="sm" /> Delegate…</button>
         <button className="btn btn-ghost" onClick={() => { setDialog({ task: menu, kind: 'Removed' }); setMenu(null); }}><Ic name="x" size="sm" /> Remove</button>
         <a className="btn btn-ghost" href={href('new-entry', { task: menu.id, date })} onClick={() => setMenu(null)}><Ic name="calendar" size="sm" /> Schedule this task</a>
-        <a className="btn btn-ghost" href={href('new-task', { id: menu.id })} onClick={() => setMenu(null)}><Ic name="target" size="sm" /> Link to a Big Rock…</a>
+        <a className="btn btn-ghost" href={href('new-task', { id: menu.id })} onClick={() => setMenu(null)}><Ic name="target" size="sm" /> Edit links…</a>
       </div>
     </Modal>}
     {dialog && <StatusDialog task={dialog.task} kind={dialog.kind} today={date} onClose={() => setDialog(null)} carryTo={dialog.carry ? date : undefined} />}
