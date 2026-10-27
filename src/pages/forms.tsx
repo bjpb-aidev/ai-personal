@@ -1,17 +1,18 @@
 // Create and edit screens (UI Spec §6). Each is page-hosted on its own route and follows the shared form contract (CC-02).
 import { useState } from 'react';
 import type { ReactNode } from 'react';
-import { FormPage, Radios, Select, TextArea, TextField, useForm } from '../ui/form.tsx';
+import { FormPage, Radios, Select, SubmitButton, TextArea, TextField, useForm } from '../ui/form.tsx';
 import type { FieldProps } from '../ui/form.tsx';
 import { ErrorState, PageHeader, Skeleton } from '../ui/components.tsx';
-import { useToast } from '../ui/feedback.tsx';
-import { api } from '../lib/api.ts';
+import { Modal, useToast } from '../ui/feedback.tsx';
+import { api, ApiError } from '../lib/api.ts';
 import { useAction, useDay, useEntry, useGoal, useMission, usePeople, useRefresh, useRoles, useValues, useVoice, useVoicePlans, useWeek, useGoals } from '../lib/queries.ts';
 import { usePlanMe } from '../lib/viewdate.tsx';
 import type { PlanMe as Me } from '../lib/viewdate.tsx';
 import { href, useRouter } from '../lib/router.tsx';
 import { askMentor } from '../mentor/Companion.tsx';
 import { DIMENSION, ENTRY_CATEGORY, MONTHLY_ITEM_TYPE, QUADRANT } from '../../shared/domain.ts';
+import type { NoteLink } from '../../shared/domain.ts';
 import { isDate, isTime, monthLabel, shortDate, weekRange } from '../../shared/dates.ts';
 import { useQuery } from '@tanstack/react-query';
 import { Ic } from '../ui/icons.tsx';
@@ -265,24 +266,26 @@ function TaskInner({ me, id, hasDayPlan, nextSeq, rocks, initial }: { me: Me; id
 }
 
 // ---------- SCR-025 New and edit note ----------
+// Links (owner request, 27 Oct 2026): a note can link to several tasks, Big Rocks, goals, roles and values, and a missing
+// value, role, goal or Big Rock can be created from here. The form keeps the links as one comma-separated "kind:id" list.
 export function NoteForm({ id }: { id?: string }) {
   const me = usePlanMe(); const day = useDay(me.data?.today);
   return <Loaded qs={[me, day]} what="today’s plan">{() => {
-    const links = [...day.data!.tasks.map(t => [`action:${t.id}`, `Task: ${t.description}`] as [string, string]), ...day.data!.bigRocks.map(b => [`bigrock:${b.id}`, `Big Rock: ${b.title}`] as [string, string])];
     const n = id ? day.data!.notes.find(x => x.id === id) : undefined;
     if (id && !n) return <div className="state"><h4>Note not found</h4><p>It may belong to another day. Go to that day on Today and choose Edit there.</p><a className="btn btn-primary" href="#today">Back to Today</a></div>;
     const stamp = n ? `Recorded ${shortDate(n.recordedDate)} at ${n.recordedTime}${n.editedTime ? `, last edited ${shortDate(n.editedDate)} at ${n.editedTime}` : ''}. Saving records this edit’s time too.` : null;
-    const initial = n ? { text: n.text, reason: n.reason ?? '', owner: n.owner ?? '', followUp: n.followUp ?? '', link: n.actionId ? `action:${n.actionId}` : `bigrock:${n.bigRockId}` }
+    const initial = n ? { text: n.text, reason: n.reason ?? '', owner: n.owner ?? '', followUp: n.followUp ?? '', link: n.links.map(l => l.key).join(',') }
       : { text: '', reason: '', owner: '', followUp: '', link: '' };
-    return <NoteInner date={me.data!.today} links={links} id={id} initial={initial} stamp={stamp} />;
+    return <NoteInner date={me.data!.today} weekStart={me.data!.weekStart} known={n?.links ?? []} id={id} initial={initial} stamp={stamp} />;
   }}</Loaded>;
 }
-function NoteInner({ date, links, id, initial, stamp }: { date: string; links: [string, string][]; id?: string; initial: Record<'text' | 'reason' | 'owner' | 'followUp' | 'link', string>; stamp: string | null }) {
+function NoteInner({ date, weekStart, known, id, initial, stamp }: { date: string; weekStart: string; known: NoteLink[]; id?: string; initial: Record<'text' | 'reason' | 'owner' | 'followUp' | 'link', string>; stamp: string | null }) {
   const done = useDone();
   const form = useForm({ initial,
-    rules: { text: req('Enter the note.'), link: req('Choose the task or Big Rock this note belongs to.') },
+    rules: { text: req('Enter the note.'), link: req('Link the note to at least one task, Big Rock, goal, role or value.') },
     submit: async v => {
-      if (id) await api.put(`/notes/${id}`, v); else await api.post('/notes', { ...v, date });
+      const body = { ...v, links: v.link.split(',').filter(Boolean) };
+      if (id) await api.put(`/notes/${id}`, body); else await api.post('/notes', { ...body, date });
       await done(id ? 'Note updated.' : 'Note saved.', '#today');
     } });
   return <FormPage form={form} back={['#today', 'Today']} eyebrow="Today" title={id ? 'Edit note' : 'New note'} submitLabel="Save note">
@@ -291,8 +294,93 @@ function NoteInner({ date, links, id, initial, stamp }: { date: string; links: [
     <TextField f={form.field('reason')} label="Reason" />
     <TextField f={form.field('owner')} label="Owner" help="Who owns the follow-up. Kept private to you." />
     <TextField f={form.field('followUp')} label="Follow-up date" type="date" />
-    <Select f={form.field('link')} label="Linked to" required options={links} placeholder={links.length ? 'Choose…' : 'Add a task or Big Rock first'} />
+    <LinkPicker f={form.field('link')} date={date} weekStart={weekStart} known={known} />
   </FormPage>;
+}
+
+type NewKind = 'value' | 'role' | 'goal' | 'bigrock';
+const KIND_LABEL: Record<NoteLink['kind'], string> = { action: 'Task', bigrock: 'Big Rock', goal: 'Goal', role: 'Role', value: 'Value' };
+
+/** Several links of five kinds: chosen ones as removable chips, a grouped list to add more, and Create new. */
+function LinkPicker({ f, date, weekStart, known }: { f: FieldProps; date: string; weekStart: string; known: NoteLink[] }) {
+  const day = useDay(date); const goals = useGoals(); const roles = useRoles(); const values = useValues();
+  const [creating, setCreating] = useState<NewKind | null>(null);
+  const groups: [NoteLink['kind'], string, [string, string][]][] = [
+    ['action', 'Today’s tasks', (day.data?.tasks ?? []).map(t => [`action:${t.id}`, t.description])],
+    ['bigrock', 'This week’s Big Rocks', (day.data?.bigRocks ?? []).map(b => [`bigrock:${b.id}`, b.title])],
+    ['goal', 'Active goals', (goals.data ?? []).filter(g => g.status === 'Active').map(g => [`goal:${g.id}`, `${g.outcome} (${g.roleName})`])],
+    ['role', 'Roles', (roles.data ?? []).filter(r => r.isActive).map(r => [`role:${r.id}`, r.name])],
+    ['value', 'Values', (values.data ?? []).map(v => [`value:${v.id}`, v.name])]
+  ];
+  const label = new Map<string, string>(known.map(k => [k.key, k.label]));
+  for (const [, , opts] of groups) for (const [k, l] of opts) label.set(k, l);
+  const chosen = f.value ? f.value.split(',').filter(Boolean) : [];
+  const set = (keys: string[]) => f.onChange([...new Set(keys)].join(','));
+  const kindOf = (key: string) => KIND_LABEL[key.split(':')[0] as NoteLink['kind']] ?? 'Link';
+
+  return <div className={`field ${f.error ? 'invalid' : ''}`}>
+    <label htmlFor={f.id}>Linked to <span className="req" aria-hidden="true">*</span></label>
+    {chosen.length > 0 && <ul className="link-chips" aria-label="Linked items">{chosen.map(k => <li key={k} className="chip">
+      <span className="meta">{kindOf(k)}</span> {label.get(k) ?? 'Item'}
+      <button type="button" className="icon-btn sm" onClick={() => set(chosen.filter(x => x !== k))} aria-label={`Remove link to ${label.get(k) ?? 'item'}`}><Ic name="x" size="sm" /></button></li>)}</ul>}
+    <select id={f.id} value="" aria-invalid={!!f.error} aria-required="true" aria-describedby={`${f.id}-msg ${f.id}-help`}
+      onChange={e => { if (e.target.value) set([...chosen, e.target.value]); }} onBlur={f.onBlur}>
+      <option value="">{chosen.length ? 'Add another link…' : 'Choose a task, Big Rock, goal, role or value…'}</option>
+      {groups.map(([kind, name, opts]) => <optgroup key={kind} label={name}>
+        {opts.filter(([k]) => !chosen.includes(k)).map(([k, l]) => <option key={k} value={k}>{l}</option>)}
+        {!opts.some(([k]) => !chosen.includes(k)) && <option disabled value="">{opts.length ? 'All linked' : 'None yet'}</option>}</optgroup>)}
+    </select>
+    <span className="help" id={`${f.id}-help`}>Link as many as fit. Missing one? Create it:{' '}
+      {(['value', 'role', 'goal', 'bigrock'] as NewKind[]).map(k => <button key={k} type="button" className="btn btn-ghost sm" onClick={() => setCreating(k)}><Ic name="plus" size="sm" /> {KIND_LABEL[k]}</button>)}</span>
+    <span className="msg" id={`${f.id}-msg`}>{f.error && <><Ic name="alert" size="sm" />{f.error}</>}</span>
+    {creating && <QuickCreate kind={creating} weekStart={weekStart} roles={(roles.data ?? []).filter(r => r.isActive)} goals={(goals.data ?? []).filter(g => g.status === 'Active')}
+      onClose={() => setCreating(null)} onCreated={key => { setCreating(null); set([...chosen, key]); }} />}
+  </div>;
+}
+
+/** Create a value, role, goal or this week's Big Rock without leaving the note, then link it. */
+function QuickCreate({ kind, weekStart, roles, goals, onClose, onCreated }: { kind: NewKind; weekStart: string; roles: { id: string; name: string }[]; goals: { id: string; outcome: string; roleId: string }[]; onClose: () => void; onCreated: (key: string) => void }) {
+  const refresh = useRefresh(); const { toast } = useToast();
+  const [v, setV] = useState<Record<string, string>>({ roleId: roles.length === 1 ? roles[0].id : '' });
+  const [errors, setErrors] = useState<Record<string, string>>({});
+  const [saving, setSaving] = useState(false);
+  const field = (name: string, lab: string, opts: { required?: boolean; area?: boolean; help?: string } = {}) => <div className={`field ${errors[name] ? 'invalid' : ''}`}>
+    <label htmlFor={`qc-${name}`}>{lab} {opts.required && <span className="req" aria-hidden="true">*</span>}</label>
+    {opts.area ? <textarea id={`qc-${name}`} value={v[name] ?? ''} onChange={e => setV({ ...v, [name]: e.target.value })} />
+      : <input id={`qc-${name}`} value={v[name] ?? ''} onChange={e => setV({ ...v, [name]: e.target.value })} />}
+    {opts.help && <span className="help">{opts.help}</span>}
+    <span className="msg">{errors[name] && <><Ic name="alert" size="sm" />{errors[name]}</>}</span></div>;
+  const pick = (name: string, lab: string, options: [string, string][], required: boolean, empty: string) => <div className={`field ${errors[name] ? 'invalid' : ''}`}>
+    <label htmlFor={`qc-${name}`}>{lab} {required && <span className="req" aria-hidden="true">*</span>}</label>
+    <select id={`qc-${name}`} value={v[name] ?? ''} onChange={e => setV({ ...v, [name]: e.target.value })}>
+      <option value="">{options.length ? 'Choose…' : empty}</option>{options.map(([id, n]) => <option key={id} value={id}>{n}</option>)}</select>
+    <span className="msg">{errors[name] && <><Ic name="alert" size="sm" />{errors[name]}</>}</span></div>;
+  const spec = {
+    value: { title: 'New value', url: '/values', body: () => ({ name: v.name, meaning: v.meaning }) },
+    role: { title: 'New role', url: '/roles', body: () => ({ name: v.name, responsibilities: v.responsibilities }) },
+    goal: { title: 'New goal', url: '/goals', body: () => ({ outcome: v.outcome, roleId: v.roleId, measure: v.measure }) },
+    bigrock: { title: 'New Big Rock for this week', url: '/big-rocks', body: () => ({ title: v.title, result: v.result, roleId: v.roleId, goalId: v.goalId || undefined, weekStart }) }
+  }[kind];
+  async function save() {
+    setSaving(true); setErrors({});
+    try {
+      const r = await api.post<{ id: string }>(spec.url, spec.body());
+      await refresh(); toast(`${KIND_LABEL[kind]} created and linked.`, 'success'); onCreated(`${kind}:${r.id}`);
+    } catch (e) {
+      if (e instanceof ApiError && Object.keys(e.errors).length) setErrors(e.errors); else toast('Couldn’t create it.', 'error');
+    } finally { setSaving(false); }
+  }
+  const roleOpts = roles.map(r => [r.id, r.name] as [string, string]);
+  return <Modal title={spec.title} onClose={onClose} initialFocus="#qc-name, #qc-outcome, #qc-title"
+    footer={<><button className="btn btn-ghost" onClick={onClose}>Cancel</button><SubmitButton saving={saving} type="button" onClick={save}>Create and link</SubmitButton></>}>
+    {kind === 'value' && <>{field('name', 'Value', { required: true })}{field('meaning', 'What it means to you', { area: true })}</>}
+    {kind === 'role' && <>{field('name', 'Role', { required: true, help: 'E.g. Program manager, Parent, Cyclist.' })}{field('responsibilities', 'Responsibilities', { area: true })}</>}
+    {kind === 'goal' && <>{field('outcome', 'Desired outcome', { required: true })}{pick('roleId', 'Role it serves', roleOpts, true, 'Create a role first')}{field('measure', 'Success measure')}</>}
+    {kind === 'bigrock' && <>{field('title', 'Big Rock', { required: true })}{field('result', 'Intended result', { required: true, help: 'What you will see when it’s done.' })}
+      {pick('roleId', 'Role it serves', roleOpts, true, 'Create a role first')}
+      {pick('goalId', 'Goal (optional)', goals.filter(g => !v.roleId || g.roleId === v.roleId).map(g => [g.id, g.outcome]), false, 'No active goals')}</>}
+    <p className="meta">You can add the other details later on its own page.</p>
+  </Modal>;
 }
 
 // ---------- SCR-032 / SCR-043 New and edit calendar entry ----------

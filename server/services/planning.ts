@@ -3,7 +3,7 @@ import type { Db, Row } from '../db.ts';
 import { Check, NotFoundError, text } from '../http.ts';
 import { plannerUser, today } from '../context.ts';
 import { ACTION_STATUS, BIG_ROCK_STATUS, MONTHLY_ITEM_TYPE, PRIORITY_CLASS, QUADRANT } from '../../shared/domain.ts';
-import type { Action, BigRock, DailyNote, MonthlyItem, WeeklyPlan } from '../../shared/domain.ts';
+import type { Action, BigRock, DailyNote, MonthlyItem, NoteLink, WeeklyPlan } from '../../shared/domain.ts';
 import { addDays, isDate, monthLabel, monthOf, shortDate, timeIn, todayIn, weekStartOf } from '../../shared/dates.ts';
 import { createPeople, getMission } from './direction.ts';
 
@@ -314,15 +314,16 @@ export function getDay(db: Db, date: string) {
   const yesterday = db.get<Row>(`SELECT r.lesson FROM daily_review r JOIN daily_plan d ON d.id = r.daily_plan_id WHERE d.plan_date = ?`, addDays(date, -1));
   const reviewed = dp ? !!db.get('SELECT id FROM daily_review WHERE daily_plan_id = ?', dp.id) : false;
   const tz = user.timeZone;
-  const notes: DailyNote[] = db.all<Row>(`SELECT n.*, a.description AS action_desc, b.title AS big_rock_title FROM daily_note n
-      LEFT JOIN action a ON a.id = n.action_id LEFT JOIN big_rock b ON b.id = n.big_rock_id WHERE n.note_date = ? ORDER BY n.created_at`, date)
-    .map(n => ({
-      id: n.id as string, text: n.note_text as string, reason: n.reason as string | null, owner: n.owner as string | null,
-      followUp: n.follow_up_date as string | null, actionId: n.action_id as string | null, bigRockId: n.big_rock_id as string | null,
-      linkLabel: n.action_id ? `Task: ${n.action_desc}` : `Big Rock: ${n.big_rock_title}`, createdAt: n.created_at as string,
-      // Journal stamp (owner request, 27 Oct 2026): when the entry was written and last edited, in the planner's time zone.
-      ...journalStamp(tz, n.created_at as string, n.updated_at as string)
-    }));
+  const notes: DailyNote[] = db.all<Row>(`SELECT n.* FROM daily_note n WHERE n.note_date = ? ORDER BY n.created_at`, date)
+    .map(n => {
+      const links = noteLinks(db, n.id as string);
+      return {
+        id: n.id as string, text: n.note_text as string, reason: n.reason as string | null, owner: n.owner as string | null,
+        followUp: n.follow_up_date as string | null, links, linkLabel: links.map(l => `${l.kindLabel}: ${l.label}`).join(' · '), createdAt: n.created_at as string,
+        // Journal stamp (owner request, 27 Oct 2026): when the entry was written and last edited, in the planner's time zone.
+        ...journalStamp(tz, n.created_at as string, n.updated_at as string)
+      };
+    });
   const weekStart = weekStartOf(date, user.weekStartDay);
   return {
     date, today: today(db), weekStart,
@@ -355,25 +356,64 @@ export function journalStamp(tz: string, created: string, updated: string) {
     editedDate: edited ? todayIn(tz, u) : null, editedTime: edited ? timeIn(tz, u) : null };
 }
 
-/** Validates the note form (SCR-025); shared by add and edit. */
+// ---------- Note links (owner request, 27 Oct 2026): tasks, Big Rocks, goals, roles and values; several per note ----------
+const LINK_KINDS = {
+  action: { column: 'action_id', table: 'action', label: 'Task', name: 'description' },
+  bigrock: { column: 'big_rock_id', table: 'big_rock', label: 'Big Rock', name: 'title' },
+  goal: { column: 'goal_id', table: 'goal', label: 'Goal', name: 'desired_outcome' },
+  role: { column: 'role_id', table: 'role', label: 'Role', name: 'name' },
+  value: { column: 'value_id', table: 'value', label: 'Value', name: 'name' }
+} as const;
+type LinkKind = keyof typeof LINK_KINDS;
+const KIND_ORDER: LinkKind[] = ['action', 'bigrock', 'goal', 'role', 'value'];
+
+/** A note's links, as "kind:id" keys with display labels, in a fixed kind order. */
+function noteLinks(db: Db, noteId: string): NoteLink[] {
+  const rows = db.all<Row>('SELECT * FROM daily_note_link WHERE daily_note_id = ? ORDER BY created_at, id', noteId);
+  const out: NoteLink[] = [];
+  for (const kind of KIND_ORDER) {
+    const k = LINK_KINDS[kind];
+    for (const r of rows) {
+      const id = r[k.column] as string | null;
+      if (!id) continue;
+      const t = db.get<Row>(`SELECT ${k.name} AS n FROM ${k.table} WHERE id = ?`, id);
+      out.push({ key: `${kind}:${id}`, kind, kindLabel: k.label, label: (t?.n as string) ?? '(deleted)' });
+    }
+  }
+  return out;
+}
+
+/** Validates the note form (SCR-025); shared by add and edit. Links come as "kind:id" keys; at least one is needed. */
 function noteValues(db: Db, body: Row) {
   const note = text(body.text);
-  const link = text(body.link) ?? '';
-  const [kind, ref] = link.split(':');
+  const raw = Array.isArray(body.links) ? body.links as unknown[] : typeof body.link === 'string' ? body.link.split(',') : [];
+  const keys = [...new Set(raw.filter((x): x is string => typeof x === 'string' && x.includes(':')).map(x => x.trim()))];
   const c = new Check().require('text', note, 'Enter the note.');
-  if (!((kind === 'action' && db.get('SELECT id FROM action WHERE id = ?', ref)) || (kind === 'bigrock' && db.get('SELECT id FROM big_rock WHERE id = ?', ref))))
-    c.fail('link', 'Choose the task or Big Rock this note belongs to.');
+  const links: { column: string; id: string }[] = [];
+  for (const key of keys) {
+    const [kind, id] = key.split(':') as [LinkKind, string];
+    const k = LINK_KINDS[kind];
+    if (!k || !db.get(`SELECT id FROM ${k.table} WHERE id = ?`, id)) { c.fail('link', 'One of the linked items no longer exists. Remove it and choose again.'); break; }
+    links.push({ column: k.column, id });
+  }
+  if (!keys.length) c.fail('link', 'Link the note to at least one task, Big Rock, goal, role or value.');
   if (text(body.followUp) && !isDate(body.followUp)) c.fail('followUp', 'Enter a valid date.');
   c.done();
-  return {
-    note_text: note, reason: text(body.reason), owner: text(body.owner), follow_up_date: text(body.followUp),
-    action_id: kind === 'action' ? ref : null, big_rock_id: kind === 'bigrock' ? ref : null
-  };
+  return { values: { note_text: note, reason: text(body.reason), owner: text(body.owner), follow_up_date: text(body.followUp) }, links };
+}
+
+function writeLinks(db: Db, noteId: string, links: { column: string; id: string }[]) {
+  db.run('DELETE FROM daily_note_link WHERE daily_note_id = ?', noteId);
+  for (const l of links) db.insert('daily_note_link', { daily_note_id: noteId, [l.column]: l.id });
 }
 
 export function saveNote(db: Db, body: Row) {
-  const values = noteValues(db, body);
-  return db.tx(() => db.insert('daily_note', { ...values, note_date: isDate(body.date) ? body.date : today(db) }));
+  const { values, links } = noteValues(db, body);
+  return db.tx(() => {
+    const id = db.insert('daily_note', { ...values, note_date: isDate(body.date) ? body.date : today(db) });
+    writeLinks(db, id, links);
+    return id;
+  });
 }
 
 /** The day a note belongs to; edits follow that day's read-only rule. */
@@ -385,8 +425,8 @@ export function noteDate(db: Db, id: string) {
 
 /** Edit a note or decision (owner request, 23 Oct 2026). It stays on its day. */
 export function updateNote(db: Db, id: string, body: Row) {
-  const values = noteValues(db, body);
-  return db.tx(() => { noteDate(db, id); db.update('daily_note', id, values); return id; });
+  const { values, links } = noteValues(db, body);
+  return db.tx(() => { noteDate(db, id); db.update('daily_note', id, values); writeLinks(db, id, links); return id; });
 }
 
 /** Place a task in a Time Matrix quadrant, or take it out (null), from the matrix on Today (owner request, 23 Oct 2026). */

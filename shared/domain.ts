@@ -68,7 +68,9 @@ export interface Action {
   /** Carry-forward: times moved to a later day's list, and the day it was first planned for (null if never carried). */
   carryCount: number; firstPlannedDate: string | null;
 }
-export interface DailyNote { id: string; text: string; reason: string | null; owner: string | null; followUp: string | null; actionId: string | null; bigRockId: string | null; linkLabel: string; createdAt: string;
+/** A note's link to a task, Big Rock, goal, role or value; key is "kind:id". */
+export interface NoteLink { key: string; kind: 'action' | 'bigrock' | 'goal' | 'role' | 'value'; kindLabel: string; label: string }
+export interface DailyNote { id: string; text: string; reason: string | null; owner: string | null; followUp: string | null; links: NoteLink[]; linkLabel: string; createdAt: string;
   /** Journal stamp in the planner's time zone: recorded on (date, HH:MM) and last edited, if edited. */
   recordedDate: string; recordedTime: string; editedDate: string | null; editedTime: string | null }
 export interface CalendarEntry {

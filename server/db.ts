@@ -7,7 +7,7 @@ import { randomUUID } from 'node:crypto';
 const AUDIT_COLS = `created_at TEXT NOT NULL, created_by TEXT NOT NULL, updated_at TEXT NOT NULL, updated_by TEXT NOT NULL`;
 
 /** Schema migrations, applied in order and tracked with PRAGMA user_version. */
-const MIGRATIONS: string[] = [
+export const MIGRATIONS: string[] = [
   `
   CREATE TABLE planner_user (id TEXT PRIMARY KEY, display_name TEXT NOT NULL, time_zone TEXT NOT NULL, week_start_day INTEGER NOT NULL DEFAULT 1, ${AUDIT_COLS});
 
@@ -208,6 +208,30 @@ const MIGRATIONS: string[] = [
     to_daily_plan_id TEXT NOT NULL REFERENCES daily_plan(id), to_date TEXT NOT NULL, carried_at TEXT NOT NULL, ${AUDIT_COLS});
   CREATE INDEX action_carry_action ON action_carry(action_id);
   CREATE INDEX action_carry_from ON action_carry(from_daily_plan_id);
+  `,
+  // ---- Note links (owner request, 27 Oct 2026): a note can link to several tasks, Big Rocks, goals, roles and values ----
+  `
+  -- Keep the existing task and Big Rock links, then rebuild daily_note without its single-link columns. Nothing references
+  -- daily_note yet, so the old table can be dropped inside this transaction.
+  CREATE TABLE note_link_copy AS SELECT id AS note_id, action_id, big_rock_id, created_at, created_by, updated_at, updated_by FROM daily_note;
+  CREATE TABLE daily_note_new (id TEXT PRIMARY KEY, note_text TEXT NOT NULL, reason TEXT, owner TEXT, follow_up_date TEXT,
+    note_date TEXT NOT NULL, ${AUDIT_COLS});
+  INSERT INTO daily_note_new SELECT id, note_text, reason, owner, follow_up_date, note_date, created_at, created_by, updated_at, updated_by FROM daily_note;
+  DROP TABLE daily_note;
+  ALTER TABLE daily_note_new RENAME TO daily_note;
+  CREATE INDEX daily_note_date ON daily_note(note_date);
+  -- One row per linked item. One reference column per kind (exactly one is set), so every link is a real foreign key and
+  -- retention never leaves a link pointing at a deleted record.
+  CREATE TABLE daily_note_link (id TEXT PRIMARY KEY, daily_note_id TEXT NOT NULL REFERENCES daily_note(id),
+    action_id TEXT REFERENCES action(id), big_rock_id TEXT REFERENCES big_rock(id), goal_id TEXT REFERENCES goal(id),
+    role_id TEXT REFERENCES role(id), value_id TEXT REFERENCES value(id), ${AUDIT_COLS},
+    CHECK ((action_id IS NOT NULL) + (big_rock_id IS NOT NULL) + (goal_id IS NOT NULL) + (role_id IS NOT NULL) + (value_id IS NOT NULL) = 1));
+  CREATE INDEX daily_note_link_note ON daily_note_link(daily_note_id);
+  INSERT INTO daily_note_link (id, daily_note_id, action_id, created_at, created_by, updated_at, updated_by)
+    SELECT lower(hex(randomblob(16))), note_id, action_id, created_at, created_by, updated_at, updated_by FROM note_link_copy WHERE action_id IS NOT NULL;
+  INSERT INTO daily_note_link (id, daily_note_id, big_rock_id, created_at, created_by, updated_at, updated_by)
+    SELECT lower(hex(randomblob(16))), note_id, big_rock_id, created_at, created_by, updated_at, updated_by FROM note_link_copy WHERE big_rock_id IS NOT NULL;
+  DROP TABLE note_link_copy;
   `
 ];
 
