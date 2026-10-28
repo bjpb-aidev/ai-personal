@@ -1,4 +1,4 @@
-// M1 Compass pages: SCR-005 Mission & Values, SCR-006 Roles, SCR-007 Goals, SCR-008 Goal Detail.
+// M1 Compass pages: SCR-005 Mission, Values (separate tabs, 28 Oct 2026), SCR-006 Roles, SCR-007 Goals, SCR-008 Goal Detail.
 import { useState } from 'react';
 import { Ic } from '../ui/icons.tsx';
 import { Avatar, Card, DataTable, Dash, EmptyState, ErrorState, NoResults, PageHeader, Pill, Skeleton, Status, Toolbar, sortRows, useListState } from '../ui/components.tsx';
@@ -14,11 +14,12 @@ import { shortDate, weekRange } from '../../shared/dates.ts';
 
 const fmtDate = (iso: string) => shortDate(iso.slice(0, 10)) + ' ' + iso.slice(0, 4);
 
+// Mission and Values are separate Compass tabs (owner request, 28 Oct 2026). Find Your Voice stays with the mission.
 export function MissionPage() {
-  const mission = useMission(), values = useValues(), voice = useVoice();
+  const mission = useMission(), voice = useVoice();
   const m = mission.data?.current;
   return <>
-    <PageHeader eyebrow="Compass" title="Mission & Values" sub="The reference points every weekly plan starts from."
+    <PageHeader eyebrow="Compass" title="Mission" sub="The personal mission every weekly plan starts from."
       actions={<><button className="btn btn-outline" onClick={() => askMentor('Mission statement', 'Direction reflection')}><Ic name="sparkle" size="sm" /> Reflect with the mentor</button>
         <a className="btn btn-primary" href="#edit-mission"><Ic name="edit" size="sm" /> {m ? 'Edit mission' : 'Write mission'}</a></>} />
     <div className="grid-main"><div className="col">
@@ -37,16 +38,6 @@ export function MissionPage() {
                 <span className="meta">Version {e.version} · {fmtDate(e.createdAt)}</span><span>{e.text}</span></span></li>)}</ul></details>}
           </>}
       </Card>
-      <Card title="Values" icon="compass" actions={<a className="btn btn-ghost sm" href="#new-value"><Ic name="plus" size="sm" /> Add value</a>} raw>
-        {values.isLoading ? <Skeleton /> : values.isError ? <ErrorState what="your values" retry={() => values.refetch()} />
-          : !values.data!.length ? <EmptyState icon="compass" emptyTitle="No values recorded" emptyLine="Name the values that guide your decisions." add={['Add value', '#new-value']} />
-          : <DataTable<Value> rowKey={v => v.id} rows={values.data!} cols={[
-            { key: 'name', label: 'Value', render: v => <strong>{v.name}</strong> },
-            { key: 'meaning', label: 'What it means', render: v => v.meaning ?? <Dash /> },
-            { key: 'beh', label: 'Observable behaviour', render: v => v.behaviour ?? <Dash /> },
-            { key: 'act', label: 'Actions', render: v => <a className="btn btn-ghost sm" href={href('edit-value', { id: v.id })} aria-label={`Edit ${v.name}`}><Ic name="edit" size="sm" /></a> }
-          ]} />}
-      </Card>
     </div><div className="col">
       <Card title="Find Your Voice" icon="sparkle" actions={<a className="btn btn-ghost sm" href="#edit-voice"><Ic name="edit" size="sm" /> Edit voice</a>}>
         {voice.isLoading ? <Skeleton /> : voice.isError ? <ErrorState what="your voice" retry={() => voice.refetch()} />
@@ -56,7 +47,34 @@ export function MissionPage() {
             <dt>Capabilities</dt><dd>{voice.data!.current.capabilities ?? <Dash />}</dd>
             <dt>Contribution</dt><dd>{voice.data!.current.contribution ?? <Dash />}</dd></dl>}
       </Card>
+      <Card title="Values" icon="compass" actions={<a className="btn btn-ghost sm" href="#values">Open Values</a>}>
+        <p className="meta">Your values have their own tab, with what each means, how it shows, and the tasks and notes linked to it.</p>
+      </Card>
     </div></div>
+  </>;
+}
+
+export function ValuesPage() {
+  const values = useValues();
+  const list = values.data ?? [];
+  return <>
+    <PageHeader eyebrow="Compass" title="Values" sub="The principles that guide your decisions, and where you’ve lived them."
+      actions={<><button className="btn btn-outline" onClick={() => askMentor('My values', 'Direction reflection')}><Ic name="sparkle" size="sm" /> Reflect with the mentor</button>
+        <a className="btn btn-primary" href="#new-value"><Ic name="plus" size="sm" /> Add value</a></>} />
+    <Card title={`Values${list.length ? ` (${list.length})` : ''}`} icon="compass" raw>
+      {values.isLoading ? <Skeleton /> : values.isError ? <ErrorState what="your values" retry={() => values.refetch()} />
+        : !list.length ? <EmptyState icon="compass" emptyTitle="No values recorded" emptyLine="Name the values that guide your decisions." add={['Add value', '#new-value']} />
+        : <DataTable<Value> rowKey={v => v.id} rows={list} cols={[
+          { key: 'name', label: 'Value', render: v => <strong>{v.name}</strong> },
+          { key: 'meaning', label: 'What it means', render: v => v.meaning ?? <Dash /> },
+          { key: 'beh', label: 'Observable behaviour', render: v => v.behaviour ?? <Dash /> },
+          { key: 'linked', label: 'Linked to', render: v => (v.linkedTasks || v.linkedNotes)
+            ? <span className="meta">{[v.linkedTasks ? `${v.linkedTasks} task${v.linkedTasks === 1 ? '' : 's'}` : '', v.linkedNotes ? `${v.linkedNotes} note${v.linkedNotes === 1 ? '' : 's'}` : ''].filter(Boolean).join(' · ')}</span>
+            : <span className="meta">Nothing yet</span> },
+          { key: 'act', label: 'Actions', render: v => <a className="btn btn-ghost sm" href={href('edit-value', { id: v.id })} aria-label={`Edit ${v.name}`}><Ic name="edit" size="sm" /></a> }
+        ]} />}
+    </Card>
+    <p className="meta">Link a task or a daily note to a value with <strong>Linked to</strong> on its form; the count shows here.</p>
   </>;
 }
 

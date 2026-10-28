@@ -11,7 +11,7 @@ import { TodayPage } from './pages/today.tsx';
 import { WeekPage } from './pages/week.tsx';
 import { CalendarPage } from './pages/calendar.tsx';
 import { MonthPage } from './pages/month.tsx';
-import { GoalDetailPage, GoalsPage, MissionPage, RolesPage } from './pages/compass.tsx';
+import { GoalDetailPage, GoalsPage, MissionPage, RolesPage, ValuesPage } from './pages/compass.tsx';
 import { AuditPage } from './pages/audit.tsx';
 import { ConversationsPage, DelegationsPage, DevelopingPage, PeoplePage, PersonPage } from './pages/people.tsx';
 import { InfluencePage } from './pages/influence.tsx';
@@ -24,7 +24,7 @@ import { TrackerForm, TrackersPage } from './pages/tracker.tsx';
 import * as F from './pages/forms.tsx';
 
 const TITLES: Record<string, string> = {
-  today: 'Today', week: 'Week plan', calendar: 'Calendar', month: 'Month', mission: 'Mission & Values', roles: 'Roles', goals: 'Goals', goal: 'Goal',
+  today: 'Today', week: 'Week plan', calendar: 'Calendar', month: 'Month', mission: 'Mission', values: 'Values', roles: 'Roles', goals: 'Goals', goal: 'Goal',
   audit: 'Audit Trail', connections: 'Calendar Connections', 'new-task': 'New Task', 'edit-outcome': 'Edit Main Outcome', 'new-note': 'New Note',
   'new-bigrock': 'New Big Rock', 'edit-week': 'Edit Weekly Focus', 'new-monthly-item': 'New Monthly Item', 'new-entry': 'New Calendar Entry',
   'edit-entry': 'Edit Calendar Entry', 'new-value': 'New Value', 'edit-value': 'Edit Value', 'edit-mission': 'Edit Mission', 'edit-voice': 'Edit Voice',
@@ -42,6 +42,7 @@ function Page({ name, params }: { name: string; params: Record<string, string> }
     case 'calendar': return <CalendarPage />;
     case 'month': return <MonthPage />;
     case 'mission': return <MissionPage />;
+    case 'values': return <ValuesPage />;
     case 'roles': return <RolesPage />;
     case 'goals': return <GoalsPage />;
     case 'goal': return <GoalDetailPage id={params.id ?? ''} />;

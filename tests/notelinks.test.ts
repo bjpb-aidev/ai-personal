@@ -103,4 +103,12 @@ describe('Task links', () => {
     const b = (await post('/api/actions', { description: 'z', planFor: 'day', date: '2026-10-13', priority: 'B', bigRockId: x.rock })).body.id;
     expect((await request(app).get(`/api/actions/${b}`)).body.links).toEqual([expect.objectContaining({ key: `bigrock:${x.rock}` })]);
   });
+
+  it('counts the tasks and notes linked to each value for the Values tab', async () => {
+    const x = await setup();
+    await post('/api/actions', { description: 'Tell the client', planFor: 'day', date: '2026-10-13', priority: 'B', links: [`value:${x.value}`] });
+    await post('/api/notes', { text: 'Owned the delay', date: '2026-10-13', links: [`value:${x.value}`, `action:${x.task}`] });
+    const v = (await request(app).get('/api/values')).body.find((y: { id: string }) => y.id === x.value);
+    expect(v).toMatchObject({ name: 'Integrity', linkedTasks: 1, linkedNotes: 1 });
+  });
 });

@@ -8,7 +8,11 @@ import { isDate } from '../../shared/dates.ts';
 // ---------- Values (F01) ----------
 const toValue = (r: Row): Value => ({ id: r.id as string, name: r.name as string, meaning: r.meaning as string | null, behaviour: r.behaviour as string | null, createdAt: r.created_at as string });
 
-export const listValues = (db: Db) => db.all('SELECT * FROM value ORDER BY created_at').map(toValue);
+/** Values, with how many tasks and notes link to each (owner request, 28 Oct 2026: the Values tab shows where a value is lived). */
+export const listValues = (db: Db) => db.all<Row>(`SELECT v.*,
+    (SELECT COUNT(DISTINCT l.action_id) FROM action_link l JOIN action a ON a.id = l.action_id WHERE l.value_id = v.id AND a.status <> 'Removed') AS linked_tasks,
+    (SELECT COUNT(DISTINCT l.daily_note_id) FROM daily_note_link l WHERE l.value_id = v.id) AS linked_notes
+    FROM value v ORDER BY v.created_at`).map(r => ({ ...toValue(r), linkedTasks: Number(r.linked_tasks), linkedNotes: Number(r.linked_notes) }));
 
 export function saveValue(db: Db, body: Row, id?: string) {
   const name = text(body.name);

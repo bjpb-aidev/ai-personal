@@ -24,8 +24,8 @@ export const PTABS: PlannerTab[] = [
   { k: 'today', label: 'Today', icon: 'sun', ctx: 'today', routes: ['today', 'new-task', 'edit-outcome', 'new-note', 'revise-adjustment', 'ink', 'trackers', 'new-tracker'] },
   { k: 'week', label: 'Week', icon: 'calendar', ctx: 'week', sub: [['week', 'Week plan'], ['calendar', 'Calendar']], routes: ['week', 'calendar', 'new-bigrock', 'edit-week', 'new-deposit', 'new-renewal', 'new-entry', 'edit-entry'] },
   { k: 'month', label: 'Month', icon: 'grid', ctx: 'month', routes: ['month', 'new-monthly-item'] },
-  { k: 'mission', label: 'Compass', icon: 'compass', ctx: 'compass', sub: [['mission', 'Mission & Values'], ['roles', 'Roles'], ['goals', 'Goals'], ['habits', '7 Habits'], ['stoic', 'Stoic'], ['influence', 'Circle of Influence']],
-    routes: ['mission', 'roles', 'goals', 'goal', 'goal-review', 'new-value', 'edit-value', 'edit-mission', 'edit-voice', 'new-role', 'new-goal', 'edit-goal', 'habits', 'stoic', 'influence', 'new-concern'] },
+  { k: 'mission', label: 'Compass', icon: 'compass', ctx: 'compass', sub: [['mission', 'Mission'], ['values', 'Values'], ['roles', 'Roles'], ['goals', 'Goals'], ['habits', '7 Habits'], ['stoic', 'Stoic'], ['influence', 'Circle of Influence']],
+    routes: ['mission', 'values', 'roles', 'goals', 'goal', 'goal-review', 'new-value', 'edit-value', 'edit-mission', 'edit-voice', 'new-role', 'new-goal', 'edit-goal', 'habits', 'stoic', 'influence', 'new-concern'] },
   { k: 'people', label: 'People', icon: 'heart', ctx: 'people', sub: [['people', 'People'], ['conversations', 'Conversations'], ['delegations', 'Delegations'], ['developing', 'Developing Others']],
     routes: ['people', 'person', 'conversations', 'delegations', 'developing', 'new-prep', 'new-synergy', 'new-delegation', 'new-voice'] },
   { k: 'review-day', label: 'Reviews', icon: 'refresh', ctx: 'reviews', sub: [['review-day', 'Daily'], ['review-week', 'Weekly'], ['review-month', 'Monthly'], ['indicators', 'Indicators']],
@@ -36,7 +36,7 @@ export const tabFor = (r: string) => PTABS.find(t => t.routes.includes(r));
 /** Form and detail routes mark their parent sub-tab as current (US-001-AC05). */
 const PARENT: Record<string, string> = {
   goal: 'goals', 'goal-review': 'goals', 'new-goal': 'goals', 'edit-goal': 'goals', person: 'people', 'new-bigrock': 'week', 'edit-week': 'week',
-  'new-deposit': 'week', 'new-renewal': 'week', 'new-entry': 'calendar', 'edit-entry': 'calendar', 'new-value': 'mission', 'edit-value': 'mission',
+  'new-deposit': 'week', 'new-renewal': 'week', 'new-entry': 'calendar', 'edit-entry': 'calendar', 'new-value': 'values', 'edit-value': 'values',
   'edit-mission': 'mission', 'edit-voice': 'mission', 'new-role': 'roles', 'new-prep': 'conversations', 'new-synergy': 'conversations',
   'new-delegation': 'delegations', 'new-voice': 'developing', 'new-concern': 'influence'
 };

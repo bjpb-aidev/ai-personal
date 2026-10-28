@@ -45,8 +45,8 @@ export function ValueForm({ id }: { id?: string }) {
 function ValueFormInner({ id, initial }: { id?: string; initial: { name: string; meaning: string; behaviour: string } }) {
   const done = useDone();
   const form = useForm({ initial, rules: { name: req('Enter the value.') },
-    submit: async v => { if (id) await api.put(`/values/${id}`, v); else await api.post('/values', v); await done('Value saved.', '#mission'); } });
-  return <FormPage form={form} back={['#mission', 'Mission & Values']} eyebrow="Compass" title={id ? 'Edit value' : 'New value'} submitLabel="Save value"
+    submit: async v => { if (id) await api.put(`/values/${id}`, v); else await api.post('/values', v); await done('Value saved.', '#values'); } });
+  return <FormPage form={form} back={['#values', 'Values']} eyebrow="Compass" title={id ? 'Edit value' : 'New value'} submitLabel="Save value"
     context={<p className="meta"><button type="button" className="task-ask" onClick={() => askMentor('Values', 'Direction reflection')}><span style={{ textDecoration: 'underline' }}>Ask the mentor for reflective questions</span></button>. You decide what you write.</p>}>
     <TextField f={form.field('name')} label="Value" required />
     <TextArea f={form.field('meaning')} label="What it means to you" />
@@ -66,7 +66,7 @@ function MissionFormInner({ next, initial }: { next: number; initial: Record<'te
   const done = useDone();
   const form = useForm({ initial, rules: { text: req('Enter your mission statement.') },
     submit: async v => { await api.post('/mission', v); await done(`Mission saved as version ${next}.`, '#mission'); } });
-  return <FormPage form={form} back={['#mission', 'Mission & Values']} eyebrow="Compass" title="Edit mission" submitLabel={`Save as version ${next}`}
+  return <FormPage form={form} back={['#mission', 'Mission']} eyebrow="Compass" title="Edit mission" submitLabel={`Save as version ${next}`}
     context={next > 1 ? <p className="meta">Saving creates version {next}. Version {next - 1} is kept.</p> : undefined}>
     <TextArea f={form.field('text')} label="Mission statement" required />
     <TextArea f={form.field('contribution')} label="Contribution" help="The contribution you intend to make." />
@@ -88,7 +88,7 @@ function VoiceFormInner({ initial }: { initial: Record<'purpose' | 'capabilities
   const done = useDone();
   const form = useForm({ initial, rules: { purpose: req('Enter your purpose.') },
     submit: async v => { await api.post('/voice', v); await done('Voice saved.', '#mission'); } });
-  return <FormPage form={form} back={['#mission', 'Mission & Values']} eyebrow="Compass · The 8th Habit" title="Find Your Voice" submitLabel="Save voice">
+  return <FormPage form={form} back={['#mission', 'Mission']} eyebrow="Compass · The 8th Habit" title="Find Your Voice" submitLabel="Save voice">
     <TextArea f={form.field('purpose')} label="Purpose" required />
     <TextArea f={form.field('capabilities')} label="Recognised capabilities" />
     <TextArea f={form.field('contribution')} label="Intended contribution" />

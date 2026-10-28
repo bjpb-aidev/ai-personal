@@ -47,7 +47,7 @@ export function HabitsPage() {
       prompt: 'What can I do about this, starting today?', where: [['Circle of Influence', 'influence'], ['Today', 'today']] },
     { n: '2', name: 'Begin with the End in Mind', principle: 'Define purpose and what success looks like before you act.', icon: 'flag',
       ev: [e.mission ? `Mission on version ${e.mission.version}, saved ${shortDate(e.mission.savedAt.slice(0, 10))}` : 'No mission written yet', `${plural(e.values, 'value')} with observable behaviours`, `${plural(e.activeGoals, 'active goal')} with success measures`],
-      prompt: 'What would a successful result look like, and how will I know?', where: [['Mission & Values', 'mission'], ['Goals', 'goals']] },
+      prompt: 'What would a successful result look like, and how will I know?', where: [['Mission', 'mission'], ['Values', 'values'], ['Goals', 'goals']] },
     { n: '3', name: 'Put First Things First', principle: 'Give your most important priorities time before the week fills up.', icon: 'target',
       ev: [`${e.bigRocks.completed} of ${e.bigRocks.total} Big Rocks completed so far`, `${e.bigRocks.scheduled} of ${e.bigRocks.total} Big Rocks have protected time`, `${e.todayTasks.q2} of ${e.todayTasks.total} of today’s tasks in Quadrant II`],
       prompt: 'What important work needs time before the week fills up?', where: [['Week', 'week'], ['Calendar', 'calendar'], ['Today', 'today']] },
@@ -97,7 +97,7 @@ export function StoicPage() {
       prompt: 'Am I being fair to the people affected by this decision?', where: [['Conversations', 'conversations'], ['Delegations', 'delegations']] },
     { n: 'Temperance', name: 'Temperance', principle: 'Moderation and self-control', icon: 'sprout', teaching: 'Enough is a feast: set limits, keep them, and leave room to recover.',
       ev: [`Boundaries in your mission: ${e.mission?.boundaries ?? 'none written yet'}`, `Renewal planned in ${e.renewal.dimensions.length} of 4 dimensions`],
-      prompt: 'Where am I overcommitting, and what would “enough” look like?', where: [['Mission & Values', 'mission'], ['Week · Sharpen the Saw', 'week']] }
+      prompt: 'Where am I overcommitting, and what would “enough” look like?', where: [['Values', 'values'], ['Week · Sharpen the Saw', 'week']] }
   ];
   return <>{head}
     <section className="habit-group" aria-labelledby="sg1"><div className="leaf-h"><span id="sg1">The dichotomy of control · after Epictetus</span></div>

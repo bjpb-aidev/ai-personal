@@ -35,7 +35,7 @@ export type AuditActor = 'User' | 'Planner' | 'AI mentor';
 
 // ---------- Record shapes returned by the API ----------
 
-export interface Value { id: string; name: string; meaning: string | null; behaviour: string | null; createdAt: string }
+export interface Value { id: string; name: string; meaning: string | null; behaviour: string | null; createdAt: string; linkedTasks?: number; linkedNotes?: number }
 export interface MissionStatement {
   id: string; version: number; isCurrent: boolean; text: string;
   contribution: string | null; character: string | null; relationships: string | null; boundaries: string | null; createdAt: string;
