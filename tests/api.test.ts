@@ -168,9 +168,9 @@ describe('US-013 / US-016 day, tasks and status', () => {
 });
 
 describe('US-017 notes', () => {
-  it('requires note and link', async () => {
+  it('requires the note text; links are optional (25 Nov 2026)', async () => {
     const res = await post('/api/notes', { text: '' });
-    expect(Object.keys(res.body.errors)).toEqual(['text', 'link']);
+    expect(Object.keys(res.body.errors)).toEqual(['text']);
   });
   it('links a note to a task', async () => {
     await dayPlan(); const id = await task();

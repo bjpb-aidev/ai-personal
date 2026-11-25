@@ -18,7 +18,7 @@ describe('Editing daily notes and decisions', () => {
     await dayPlan('2026-10-13');
     const a = await task('2026-10-13'), b = await task('2026-10-13', { description: 'Book room' });
     const id = (await post('/api/notes', { text: 'Decided X', link: `action:${a}`, date: '2026-10-13' })).body.id;
-    expect((await request(app).put(`/api/notes/${id}`).send({ text: '', link: '' })).body.errors).toMatchObject({ text: 'Enter the note.', link: expect.any(String) });
+    expect((await request(app).put(`/api/notes/${id}`).send({ text: '', link: '' })).body.errors).toEqual({ text: 'Enter the note.' });
     await request(app).put(`/api/notes/${id}`).send({ text: 'Decided Y', reason: 'Cheaper', owner: 'Alex', followUp: '2026-10-20', link: `action:${b}` });
     expect((await day('2026-10-13')).notes).toEqual([expect.objectContaining({ text: 'Decided Y', reason: 'Cheaper', owner: 'Alex', followUp: '2026-10-20', linkLabel: 'Task: Book room' })]);
     expect((await request(app).put('/api/notes/nope').send({ text: 'x', link: `action:${a}` })).status).toBe(404);

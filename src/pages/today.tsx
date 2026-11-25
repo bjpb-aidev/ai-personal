@@ -45,7 +45,8 @@ export function TodayPage() {
   const [place, setPlace] = useState<Action | null>(null);
   // Drag a task between quadrants, or onto "Not placed yet" to take it out (owner request, 23 Oct 2026).
   const dnd = useDragDrop<Action>((t, target) => moveTo(t, target === 'none' ? null : target));
-  const [fold, setFold] = useState({ notes: false, matrix: false });
+  // notes: null follows the day (open unless it's a past day with nothing recorded) until you fold or unfold it yourself.
+  const [fold, setFold] = useState<{ notes: boolean | null; matrix: boolean }>({ notes: null, matrix: false });
   const pending = usePending();
   const overlapCards = (pending.data?.cards ?? []).filter(c => c.kind === 'adjustment' && c.date === date);
   const placements = (pending.data?.cards ?? []).filter(c => c.kind === 'quadrant' && c.where[1] === 'today');
@@ -214,17 +215,17 @@ export function TodayPage() {
           <a className="btn btn-outline sm" href="#ink" style={{ alignSelf: 'flex-start' }}>{past ? 'View page' : 'Open page'}</a></div>
       </div>
 
-      <details className="fold" open={fold.notes} onToggle={e => setFold(f => ({ ...f, notes: (e.target as HTMLDetailsElement).open }))}>
+      <details className="fold" open={fold.notes ?? (!past || d.notes.length > 0)} onToggle={e => { const open = (e.target as HTMLDetailsElement).open; setFold(f => (f.notes ?? (!past || d.notes.length > 0)) === open ? f : { ...f, notes: open }); }}>
         <summary>Daily notes &amp; decisions ({d.notes.length})</summary>
-        {!past && <div className="actions" style={{ margin: '4px 0' }}><a className="btn btn-ghost sm" href="#new-note"><Ic name="plus" size="sm" /> Add note</a></div>}
+        {!past && <NoteCapture date={date} />}
         {d.notes.length ? <ul className="ruled-list journal">{d.notes.map(n => <li key={n.id} className="note-row">
           {/* Journal stamp (owner request, 27 Oct 2026): recorded automatically when the entry is saved */}
           <time className="note-time" dateTime={`${n.recordedDate}T${n.recordedTime}`} title={`Recorded ${shortDate(n.recordedDate)} at ${n.recordedTime}`}>
             {n.recordedTime}{n.recordedDate !== date && <small>{shortDate(n.recordedDate)}</small>}</time>
           <span className="note-txt">{n.text}{n.reason ? <span className="muted"> — {n.reason}</span> : null}{' '}
-            <span className="meta">{n.owner ? `· ${n.owner} ` : ''}{n.followUp ? `· follow up ${shortDate(n.followUp)} ` : ''}· {n.linkLabel}{n.editedTime ? ` · edited ${n.editedDate !== n.recordedDate ? `${shortDate(n.editedDate)} ` : ''}${n.editedTime}` : ''}</span></span>
-          {!past && <a className="btn btn-ghost sm" href={href('new-note', { id: n.id })} aria-label={`Edit note: ${n.text}`}><Ic name="edit" size="sm" /> Edit</a>}</li>)}<li aria-hidden="true" /></ul>
-          : <p className="meta">No notes today. Capture decisions as they happen; each entry is stamped with the date and time it’s saved.</p>}
+            <span className="meta">{n.owner ? `· ${n.owner} ` : ''}{n.followUp ? `· follow up ${shortDate(n.followUp)} ` : ''}{n.linkLabel ? `· ${n.linkLabel}` : ''}{n.editedTime ? ` · edited ${n.editedDate !== n.recordedDate ? `${shortDate(n.editedDate)} ` : ''}${n.editedTime}` : ''}</span></span>
+          {!past && <a className="btn btn-ghost sm" href={href('new-note', { id: n.id })} aria-label={`Edit note: ${n.text}`}><Ic name="edit" size="sm" /> {n.links.length || n.reason || n.owner || n.followUp ? 'Edit' : 'Add details'}</a>}</li>)}<li aria-hidden="true" /></ul>
+          : <p className="meta">{past ? 'Nothing was recorded on this day.' : 'No notes yet. Type a note or decision above and press Enter; each entry is stamped with the time it’s saved.'}</p>}
       </details>
       <details className="fold" open={fold.matrix} onToggle={e => setFold(f => ({ ...f, matrix: (e.target as HTMLDetailsElement).open }))}>
         <summary>Time Matrix{placements.length ? ` · ${placements.length} placement suggestion${placements.length > 1 ? 's' : ''}` : ''}</summary>
@@ -300,4 +301,31 @@ function Schedule({ entries, external }: { entries: CalendarEntry[]; external: E
           <span>{e.title}</span><span className="tm">{e.start}–{e.end} · {srcShort(e.source)} · read-only{e.overlaps ? ' · overlaps' : ''}</span></div>)}
     </div></div>)}
   </div>;
+}
+
+/** One-line capture for daily notes & decisions (owner request, 25 Nov 2026): type, press Enter, and it's saved with its time stamp.
+ *  Reason, owner, follow-up and links are optional and added later with "Add details". */
+function NoteCapture({ date }: { date: string }) {
+  const refresh = useRefresh();
+  const { toast } = useToast();
+  const [value, setValue] = useState('');
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const save = async () => {
+    const note = value.trim();
+    if (!note) { setError('Type the note first.'); return; }
+    setSaving(true); setError(null);
+    try { await api.post('/notes', { text: note, date }); setValue(''); await refresh(); toast('Note saved.'); }
+    catch (e) { setError(e instanceof Error ? e.message : 'Couldn’t save the note.'); }
+    finally { setSaving(false); }
+  };
+  return <form className="note-capture" onSubmit={e => { e.preventDefault(); void save(); }}>
+    <label className="sr" htmlFor="note-capture">New note or decision</label>
+    <input id="note-capture" type="text" value={value} placeholder="Write a note or decision, then press Enter…" autoComplete="off" maxLength={2000}
+      aria-invalid={!!error} aria-describedby={error ? "note-capture-msg" : undefined} readOnly={saving}
+      onChange={e => { setValue(e.target.value); if (error) setError(null); }} />
+    <button type="submit" className="btn btn-primary sm" disabled={saving || !value.trim()}><Ic name="plus" size="sm" /> {saving ? 'Saving…' : 'Add'}</button>
+    <a className="btn btn-ghost sm" href="#new-note" title="Open the full form with reason, owner, follow-up and links">More…</a>
+    {error && <span className="field-msg" id="note-capture-msg" role="alert">{error}</span>}
+  </form>;
 }

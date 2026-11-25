@@ -731,3 +731,9 @@ body:has(.dnd-ghost) { cursor: grabbing; }
 .dd-untimed li, .dd-tasks li { display: flex; gap: 6px; align-items: center; }
 .dd-tasks li.struck > span:not(.pill) { text-decoration: line-through; color: var(--color-text-muted); }
 .dd-actions { display: flex; gap: 8px; flex-wrap: wrap; } .dd-actions .btn { flex: 1 1 auto; justify-content: center; }
+
+/* Daily notes: one-line capture on Today (25 Nov 2026) */
+.note-capture { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 6px 0 8px; }
+.note-capture input { flex: 1 1 14rem; min-width: 0; font: 400 var(--text-body)/1.5 var(--font-body); padding: 6px 10px; min-height: 32px; border: 1px solid var(--card-border-strong); border-radius: var(--radius-control); background: var(--color-surface); color: var(--color-text); }
+.note-capture input[aria-invalid=true] { border-color: var(--color-danger, #b42318); }
+.note-capture .field-msg { flex-basis: 100%; font-size: var(--text-small); color: var(--color-danger, #b42318); }

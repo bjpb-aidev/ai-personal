@@ -42,11 +42,20 @@ describe('Note links', () => {
     expect(db.all('SELECT * FROM daily_note_link WHERE daily_note_id = ?', id)).toHaveLength(1);
   });
 
-  it('needs at least one real link', async () => {
+  it('saves a note without links, and rejects links that don\'t exist', async () => {
     await setup();
-    expect((await post('/api/notes', { text: 'x', links: [] })).body.errors.link).toBe('Link the note to at least one task, Big Rock, goal, role or value.');
+    expect((await post('/api/notes', { text: 'x', links: [] })).status).toBe(200);
     expect((await post('/api/notes', { text: 'x', links: ['value:nope'] })).body.errors.link).toContain('no longer exists');
     expect((await post('/api/notes', { text: 'x', links: ['planet:1'] })).body.errors.link).toContain('no longer exists');
+  });
+
+  it('captures a one-line note on a day with no plan yet, then links it later', async () => {
+    const id = (await post('/api/notes', { text: 'Call the venue', date: '2026-10-13' })).body.id;
+    expect((await day()).notes).toEqual([expect.objectContaining({ id, text: 'Call the venue', links: [], linkLabel: '' })]);
+    const x = await setup();
+    await request(app).put(`/api/notes/${id}`).send({ text: 'Call the venue', links: [`action:${x.task}`] });
+    expect((await day()).notes[0].linkLabel).toBe('Task: Prepare agenda');
+    expect((await post('/api/notes', { text: '  ' })).body.errors.text).toBe('Enter the note.');
   });
 
   it('keeps existing task and Big Rock links when an older database is upgraded', () => {

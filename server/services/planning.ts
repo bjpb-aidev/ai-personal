@@ -417,12 +417,11 @@ function writeLinks(db: Db, of: keyof typeof LINK_TABLES, ownerId: string, links
   for (const l of links) db.insert(t.table, { [t.owner]: ownerId, [l.column]: l.id });
 }
 
-/** Validates the note form (SCR-025); shared by add and edit. At least one link is needed. */
+/** Validates the note form (SCR-025); shared by add and edit. Links are optional (owner request, 25 Nov 2026), so a note can be captured in one line. */
 function noteValues(db: Db, body: Row) {
   const note = text(body.text);
   const c = new Check().require('text', note, 'Enter the note.');
   const links = parseLinks(db, body, KIND_ORDER, c);
-  if (!links.length) c.fail('link', 'Link the note to at least one task, Big Rock, goal, role or value.');
   if (text(body.followUp) && !isDate(body.followUp)) c.fail('followUp', 'Enter a valid date.');
   c.done();
   return { values: { note_text: note, reason: text(body.reason), owner: text(body.owner), follow_up_date: text(body.followUp) }, links };

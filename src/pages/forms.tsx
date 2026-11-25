@@ -283,7 +283,7 @@ export function NoteForm({ id }: { id?: string }) {
 function NoteInner({ date, weekStart, known, id, initial, stamp }: { date: string; weekStart: string; known: NoteLink[]; id?: string; initial: Record<'text' | 'reason' | 'owner' | 'followUp' | 'link', string>; stamp: string | null }) {
   const done = useDone();
   const form = useForm({ initial,
-    rules: { text: req('Enter the note.'), link: req('Link the note to at least one task, Big Rock, goal, role or value.') },
+    rules: { text: req('Enter the note.') },
     submit: async v => {
       const body = { ...v, links: v.link.split(',').filter(Boolean) };
       if (id) await api.put(`/notes/${id}`, body); else await api.post('/notes', { ...body, date });
@@ -295,7 +295,7 @@ function NoteInner({ date, weekStart, known, id, initial, stamp }: { date: strin
     <TextField f={form.field('reason')} label="Reason" />
     <TextField f={form.field('owner')} label="Owner" help="Who owns the follow-up. Kept private to you." />
     <TextField f={form.field('followUp')} label="Follow-up date" type="date" />
-    <LinkPicker f={form.field('link')} date={date} weekStart={weekStart} known={known} required />
+    <LinkPicker f={form.field('link')} date={date} weekStart={weekStart} known={known} help="Optional. Link as many as fit." />
   </FormPage>;
 }
 
