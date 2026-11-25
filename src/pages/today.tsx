@@ -1,5 +1,5 @@
 // SCR-001 Today — two-page spread in the daily-loop order (D-042): main outcome, next action, schedule, then the task list.
-import { useState } from 'react';
+import { Fragment, useState } from 'react';
 import { Ic } from '../ui/icons.tsx';
 import type { IconName } from '../ui/icons.tsx';
 import { EmptyState, ErrorState, Pill, Skeleton } from '../ui/components.tsx';
@@ -10,6 +10,8 @@ import { usePlanMe } from '../lib/viewdate.tsx';
 import { CatDot, Freshness, srcClass, srcShort } from './external.tsx';
 import { DailyTracker } from './tracker.tsx';
 import { DailyQuote } from './quote.tsx';
+import { CustomiseToday, JumpRow, QuickTask, useTodayLayout } from './todayLayout.tsx';
+import type { Jump } from './todayLayout.tsx';
 import { useDragDrop } from '../ui/dnd.tsx';
 import { MiniCalendars } from '../ui/minical.tsx';
 import { href } from '../lib/router.tsx';
@@ -48,6 +50,8 @@ export function TodayPage() {
   // notes: null follows the day (open unless it's a past day with nothing recorded) until you fold or unfold it yourself.
   const [fold, setFold] = useState<{ notes: boolean | null; matrix: boolean }>({ notes: null, matrix: false });
   const pending = usePending();
+  const lay = useTodayLayout();
+  const [customising, setCustomising] = useState(false);
   const overlapCards = (pending.data?.cards ?? []).filter(c => c.kind === 'adjustment' && c.date === date);
   const placements = (pending.data?.cards ?? []).filter(c => c.kind === 'quadrant' && c.where[1] === 'today');
 
@@ -114,7 +118,86 @@ export function TodayPage() {
     linkText(t)
   ].filter(Boolean).join(' · ');
 
-  return <div className="spread">
+  // Optional blocks for Customise Today (25 Nov 2026): shown, hidden and ordered per device.
+  const leftBlocks = {
+    quote: <DailyQuote date={date} />,
+    minical: <MiniCalendars date={date} today={realToday} />
+  };
+  const rightBlocks = {
+    habits: <>
+        <div className="boxes" id="today-habits">
+          <div className="box"><h4><Ic name="heart" size="sm" /> Relationship intention</h4>
+            {d.deposits.length ? d.deposits.map(dp => <div key={dp.id} style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+              <span><strong>{dp.personName}</strong> — {dp.description}</span>
+              <label className="check"><input type="checkbox" disabled={past} checked={dp.kept} onChange={e => tick('deposit', dp.id, e.target.checked)} /> Deposit made</label></div>)
+              : <span className="meta">No deposit planned today. <a href="#new-deposit">Plan one</a></span>}</div>
+          <div className="box"><h4><Ic name="sprout" size="sm" /> Sharpen the Saw today</h4>
+            {d.renewal.length ? d.renewal.map(r => <label key={r.id} className="check">
+              <input type="checkbox" disabled={past} checked={r.done} onChange={e => tick('renewal', r.id, e.target.checked)} />
+              <span>{r.activity} <span className="meta">· {r.dimension}{r.time ? ` · ${r.time}` : ''}</span></span></label>)
+              : <span className="meta">Nothing planned today. <a href="#new-renewal">Plan renewal</a></span>}</div>
+        </div>
+    </>,
+    tracker: <>
+        <div className="boxes" id="today-tracker">
+          <DailyTracker date={date} readOnly={past} />
+          <div className="box"><h4><Ic name="edit" size="sm" /> Handwritten page</h4>
+            <span className="meta">Write or sketch with a pen, finger or mouse, like a paper planner page.</span>
+            <a className="btn btn-outline sm" href="#ink" style={{ alignSelf: 'flex-start' }}>{past ? 'View page' : 'Open page'}</a></div>
+        </div>
+    </>,
+    notes: <>
+        <details className="fold" id="today-notes" open={fold.notes ?? (!past || d.notes.length > 0)} onToggle={e => { const open = (e.target as HTMLDetailsElement).open; setFold(f => (f.notes ?? (!past || d.notes.length > 0)) === open ? f : { ...f, notes: open }); }}>
+          <summary>Daily notes &amp; decisions ({d.notes.length})</summary>
+          {!past && <NoteCapture date={date} />}
+          {d.notes.length ? <ul className="ruled-list journal">{d.notes.map(n => <li key={n.id} className="note-row">
+            {/* Journal stamp (owner request, 27 Oct 2026): recorded automatically when the entry is saved */}
+            <time className="note-time" dateTime={`${n.recordedDate}T${n.recordedTime}`} title={`Recorded ${shortDate(n.recordedDate)} at ${n.recordedTime}`}>
+              {n.recordedTime}{n.recordedDate !== date && <small>{shortDate(n.recordedDate)}</small>}</time>
+            <span className="note-txt">{n.text}{n.reason ? <span className="muted"> — {n.reason}</span> : null}{' '}
+              <span className="meta">{n.owner ? `· ${n.owner} ` : ''}{n.followUp ? `· follow up ${shortDate(n.followUp)} ` : ''}{n.linkLabel ? `· ${n.linkLabel}` : ''}{n.editedTime ? ` · edited ${n.editedDate !== n.recordedDate ? `${shortDate(n.editedDate)} ` : ''}${n.editedTime}` : ''}</span></span>
+            {!past && <a className="btn btn-ghost sm" href={href('new-note', { id: n.id })} aria-label={`Edit note: ${n.text}`}><Ic name="edit" size="sm" /> {n.links.length || n.reason || n.owner || n.followUp ? 'Edit' : 'Add details'}</a>}</li>)}<li aria-hidden="true" /></ul>
+            : <p className="meta">{past ? 'Nothing was recorded on this day.' : 'No notes yet. Type a note or decision above and press Enter; each entry is stamped with the time it’s saved.'}</p>}
+        </details>
+    </>,
+    matrix: <>
+        <details className="fold" id="today-matrix" open={fold.matrix} onToggle={e => setFold(f => ({ ...f, matrix: (e.target as HTMLDetailsElement).open }))}>
+          <summary>Time Matrix{placements.length ? ` · ${placements.length} placement suggestion${placements.length > 1 ? 's' : ''}` : ''}</summary>
+          <div className="actions" style={{ margin: '4px 0' }}><button className="btn btn-ghost sm" onClick={() => askMentor(tasks.find(isOpen)?.description ?? 'Today')}><Ic name="sparkle" size="sm" /> Ask the mentor</button></div>
+          <p className="meta">Quadrants are optional guidance alongside your A–B–C priorities.{!past && tasks.length > 0 ? ' Drag a task to another quadrant, or select it for more choices.' : ''}</p>
+          <div className={`matrix ${dnd.dragging ? 'dnd-active' : ''}`}>{QUADS.map(([q, label, resp]) => <div key={q} className={`quad ${q === 'II' ? 'q2' : ''}`} {...(past ? {} : dnd.target(q))}>
+            <h5><span>Quadrant {q}</span><span className="muted">{resp}</span></h5><span className="meta">{label}</span>
+            {tasks.filter(t => t.quadrant === q).map(t => past ? <span key={t.id} className="t">{t.description}</span>
+              : <button key={t.id} className={`quad-item ${t.status === 'Completed' || t.status === 'Removed' ? 'struck' : ''}`} {...dnd.item(t, t.description, () => setPlace(t))} aria-haspopup="dialog"
+                aria-label={`${t.description}, quadrant ${q}. Move or edit`}>{t.description}</button>)}
+            {!tasks.some(t => t.quadrant === q) && <span className="meta">—</span>}
+            {!past && d.plan.id && <a className="quad-add" href={href('new-task', { quadrant: q })} aria-label={`Add a task to quadrant ${q}`}><Ic name="plus" size="sm" /> Add</a>}</div>)}</div>
+          {!past && (dnd.dragging || tasks.some(t => !t.quadrant && isOpen(t))) && <div className={`unplaced ${dnd.dragging ? 'dnd-active' : ''}`} {...dnd.target('none')}><span className="meta">Not placed yet:</span>
+            {tasks.filter(t => !t.quadrant && isOpen(t)).map(t => <button key={t.id} className="chip" {...dnd.item(t, t.description, () => setPlace(t))} aria-haspopup="dialog" aria-label={`Place ${t.description} in a quadrant`}>{t.description}</button>)}
+            {dnd.dragging && <span className="meta">Drop here to take a task out of the matrix</span>}</div>}
+          {dnd.ghost}
+          {!past && !d.plan.id && <p className="meta">Set the day’s main outcome first, then add tasks to the matrix.</p>}
+          {placements.length > 0 && <p className="meta">{placements.length} placement suggestion{placements.length > 1 ? 's are' : ' is'} waiting for your decision.</p>}
+          {placements.map(c => <SuggestionCardView key={c.id} card={c} showWhere={false} />)}
+        </details>
+    </>
+  };
+  const notesOpen = fold.notes ?? (!past || d.notes.length > 0);
+  const jumps: Jump[] = [
+    { id: 'today-outcome', label: 'Outcome' },
+    ...(lay.show('schedule') ? [{ id: 'today-schedule', label: 'Schedule' }] : []),
+    { id: 'today-tasks', label: 'Tasks' },
+    ...lay.layout.right.filter(lay.show).map(k => ({
+      habits: { id: 'today-habits', label: 'Relationships & renewal' }, tracker: { id: 'today-tracker', label: 'Tracker' },
+      notes: { id: 'today-notes', label: 'Notes', open: () => { if (!notesOpen) setFold(f => ({ ...f, notes: true })); } },
+      matrix: { id: 'today-matrix', label: 'Time Matrix', open: () => setFold(f => ({ ...f, matrix: true })) }
+    }[k]))
+  ];
+
+  return <>
+    <JumpRow items={jumps} onCustomise={() => setCustomising(true)} />
+    {customising && <CustomiseToday layout={lay.layout} onSave={lay.save} onReset={lay.reset} onClose={() => setCustomising(false)} />}
+    <div className="spread">
     <section className="leaf" aria-label="Left page: outcome, next action and schedule">
       <div className="datebox"><span className="dnum" aria-hidden="true">{x.getDate()}<small>{MON[x.getMonth()]}</small></span>
         <div style={{ flex: '1 1 200px', minWidth: 0 }}><h1>{FULLDAY[x.getDay()]}<span className="sr">, {x.getDate()} {monthLabel(date)}</span></h1>
@@ -123,12 +206,11 @@ export function TodayPage() {
           {(!past || d.plan.id) && <a className="btn btn-outline sm" href="#review-day">Daily review</a>}
           {!past && <a className="btn btn-primary sm" href={d.plan.id ? '#new-task' : '#edit-outcome'}><Ic name="plus" size="sm" /> Add task</a>}</div>
       </div>
-      <DailyQuote date={date} />
-      <MiniCalendars date={date} today={realToday} />
+      {lay.layout.left.filter(lay.show).map(k => <Fragment key={k}>{leftBlocks[k]}</Fragment>)}
       {past && <div className="past-banner"><Ic name="clock" size="sm" /> You’re looking at a past day. It’s read-only; what you recorded is kept for your reviews.{!d.reviewed && d.plan.id ? ' You can still save its daily review.' : ''}</div>}
       {!past && !isToday && <div className="past-banner"><Ic name="calendar" size="sm" /> Planning ahead for {FULLDAY[x.getDay()]} {x.getDate()} {MON[x.getMonth()]}.</div>}
 
-      <div className="leaf-h"><span>{dayWord} main outcome</span>{d.plan.id && !past && <span className="actions"><a className="btn btn-ghost sm" href="#edit-outcome"><Ic name="edit" size="sm" /> Edit</a></span>}</div>
+      <div className="leaf-h" id="today-outcome"><span>{dayWord} main outcome</span>{d.plan.id && !past && <span className="actions"><a className="btn btn-ghost sm" href="#edit-outcome"><Ic name="edit" size="sm" /> Edit</a></span>}</div>
       {d.plan.outcome ? <>
         <p className="outcome">{d.plan.outcome}</p>
         <p className="meta">{linked ? `Big Rock: ${linked.title} · ${linked.roleName}` : 'Not linked to a Big Rock'}</p>
@@ -146,7 +228,8 @@ export function TodayPage() {
         : d.plan.id && <div className="next-act"><span className="grow"><span className="eyebrow">Next action</span><strong>Nothing open on today’s list</strong></span>
           <a className="btn btn-outline sm" href="#new-task"><Ic name="plus" size="sm" /> Add task</a></div>}
 
-      <div className="leaf-h"><span>Appointment schedule</span><span className="actions">
+      {lay.show('schedule') && <>
+      <div className="leaf-h" id="today-schedule"><span>Appointment schedule</span><span className="actions">
         <a className="btn btn-ghost sm" href="#calendar">Week view</a>
         {!past && <a className="btn btn-ghost sm" href={href('new-entry', { date, s: '16:00', e: '17:00' })}><Ic name="plus" size="sm" /> Add</a>}</span></div>
       <Freshness />
@@ -155,6 +238,7 @@ export function TodayPage() {
         <SuggestionCardView card={{ ...c, why: null }} showWhere={false} /></div>)}
       {cal.isLoading ? <Skeleton /> : cal.isError ? <ErrorState what="your schedule" retry={() => cal.refetch()} />
         : <Schedule entries={cal.data ?? []} external={ext.data ?? []} />}
+      </>}
     </section>
 
     <section className="leaf" aria-label="Right page: tasks and notes">
@@ -173,10 +257,10 @@ export function TodayPage() {
             <button className="more-btn" onClick={() => setCarryMenu(t)} aria-label={`Decide on ${t.description}`} aria-haspopup="dialog">⋯</button></span></li>; })}</ul>
       </>}
 
-      <div className="leaf-h"><span>Prioritized daily task list</span>{d.plan.id && !past && <span className="actions"><a className="btn btn-ghost sm" href="#new-task"><Ic name="plus" size="sm" /> Add</a></span>}</div>
+      <div className="leaf-h" id="today-tasks"><span>Prioritized daily task list</span>{d.plan.id && !past && <span className="actions"><a className="btn btn-ghost sm" href="#new-task"><Ic name="plus" size="sm" /> Full form</a></span>}</div>
+      {!past && <QuickTask date={date} hasPlan={!!d.plan.id} />}
       {!d.plan.id && past ? <EmptyState icon="list" emptyTitle="No tasks were recorded" emptyLine="Nothing was planned for this day." />
-        : !d.plan.id ? <EmptyState icon="list" emptyTitle="No tasks for today" emptyLine="Set today’s main outcome first, then add tasks and rank them A–B–C, 1–2–3." add={['Set outcome', '#edit-outcome']} />
-        : !tasks.length && !d.carriedOut.length ? <EmptyState icon="list" emptyTitle="No tasks for today" emptyLine="Add tasks and rank them A–B–C, 1–2–3." add={['Add task', '#new-task']} />
+        : !tasks.length && !d.carriedOut.length ? <p className="meta">No tasks yet. Type one above and press Enter, then rank them A–B–C, 1–2–3.</p>
         : <>
           <ul className="tl">{tasks.map(t => { const sy = SYM[t.status]; const meta = taskMeta(t); return <li key={t.id}>
             {past ? <span className={`sym ${t.status === 'Completed' ? 'done' : ''}`} role="img" aria-label={`Status: ${t.status}`}><Ic name={sy[0]} size="sm" /></span>
@@ -196,56 +280,7 @@ export function TodayPage() {
           <p className="meta">Tap a status circle to complete a task (Undo is offered). ⋯ holds reschedule, delegate, remove, schedule and links.</p>
         </>}
 
-      <div className="boxes">
-        <div className="box"><h4><Ic name="heart" size="sm" /> Relationship intention</h4>
-          {d.deposits.length ? d.deposits.map(dp => <div key={dp.id} style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
-            <span><strong>{dp.personName}</strong> — {dp.description}</span>
-            <label className="check"><input type="checkbox" disabled={past} checked={dp.kept} onChange={e => tick('deposit', dp.id, e.target.checked)} /> Deposit made</label></div>)
-            : <span className="meta">No deposit planned today. <a href="#new-deposit">Plan one</a></span>}</div>
-        <div className="box"><h4><Ic name="sprout" size="sm" /> Sharpen the Saw today</h4>
-          {d.renewal.length ? d.renewal.map(r => <label key={r.id} className="check">
-            <input type="checkbox" disabled={past} checked={r.done} onChange={e => tick('renewal', r.id, e.target.checked)} />
-            <span>{r.activity} <span className="meta">· {r.dimension}{r.time ? ` · ${r.time}` : ''}</span></span></label>)
-            : <span className="meta">Nothing planned today. <a href="#new-renewal">Plan renewal</a></span>}</div>
-      </div>
-      <div className="boxes">
-        <DailyTracker date={date} readOnly={past} />
-        <div className="box"><h4><Ic name="edit" size="sm" /> Handwritten page</h4>
-          <span className="meta">Write or sketch with a pen, finger or mouse, like a paper planner page.</span>
-          <a className="btn btn-outline sm" href="#ink" style={{ alignSelf: 'flex-start' }}>{past ? 'View page' : 'Open page'}</a></div>
-      </div>
-
-      <details className="fold" open={fold.notes ?? (!past || d.notes.length > 0)} onToggle={e => { const open = (e.target as HTMLDetailsElement).open; setFold(f => (f.notes ?? (!past || d.notes.length > 0)) === open ? f : { ...f, notes: open }); }}>
-        <summary>Daily notes &amp; decisions ({d.notes.length})</summary>
-        {!past && <NoteCapture date={date} />}
-        {d.notes.length ? <ul className="ruled-list journal">{d.notes.map(n => <li key={n.id} className="note-row">
-          {/* Journal stamp (owner request, 27 Oct 2026): recorded automatically when the entry is saved */}
-          <time className="note-time" dateTime={`${n.recordedDate}T${n.recordedTime}`} title={`Recorded ${shortDate(n.recordedDate)} at ${n.recordedTime}`}>
-            {n.recordedTime}{n.recordedDate !== date && <small>{shortDate(n.recordedDate)}</small>}</time>
-          <span className="note-txt">{n.text}{n.reason ? <span className="muted"> — {n.reason}</span> : null}{' '}
-            <span className="meta">{n.owner ? `· ${n.owner} ` : ''}{n.followUp ? `· follow up ${shortDate(n.followUp)} ` : ''}{n.linkLabel ? `· ${n.linkLabel}` : ''}{n.editedTime ? ` · edited ${n.editedDate !== n.recordedDate ? `${shortDate(n.editedDate)} ` : ''}${n.editedTime}` : ''}</span></span>
-          {!past && <a className="btn btn-ghost sm" href={href('new-note', { id: n.id })} aria-label={`Edit note: ${n.text}`}><Ic name="edit" size="sm" /> {n.links.length || n.reason || n.owner || n.followUp ? 'Edit' : 'Add details'}</a>}</li>)}<li aria-hidden="true" /></ul>
-          : <p className="meta">{past ? 'Nothing was recorded on this day.' : 'No notes yet. Type a note or decision above and press Enter; each entry is stamped with the time it’s saved.'}</p>}
-      </details>
-      <details className="fold" open={fold.matrix} onToggle={e => setFold(f => ({ ...f, matrix: (e.target as HTMLDetailsElement).open }))}>
-        <summary>Time Matrix{placements.length ? ` · ${placements.length} placement suggestion${placements.length > 1 ? 's' : ''}` : ''}</summary>
-        <div className="actions" style={{ margin: '4px 0' }}><button className="btn btn-ghost sm" onClick={() => askMentor(tasks.find(isOpen)?.description ?? 'Today')}><Ic name="sparkle" size="sm" /> Ask the mentor</button></div>
-        <p className="meta">Quadrants are optional guidance alongside your A–B–C priorities.{!past && tasks.length > 0 ? ' Drag a task to another quadrant, or select it for more choices.' : ''}</p>
-        <div className={`matrix ${dnd.dragging ? 'dnd-active' : ''}`}>{QUADS.map(([q, label, resp]) => <div key={q} className={`quad ${q === 'II' ? 'q2' : ''}`} {...(past ? {} : dnd.target(q))}>
-          <h5><span>Quadrant {q}</span><span className="muted">{resp}</span></h5><span className="meta">{label}</span>
-          {tasks.filter(t => t.quadrant === q).map(t => past ? <span key={t.id} className="t">{t.description}</span>
-            : <button key={t.id} className={`quad-item ${t.status === 'Completed' || t.status === 'Removed' ? 'struck' : ''}`} {...dnd.item(t, t.description, () => setPlace(t))} aria-haspopup="dialog"
-              aria-label={`${t.description}, quadrant ${q}. Move or edit`}>{t.description}</button>)}
-          {!tasks.some(t => t.quadrant === q) && <span className="meta">—</span>}
-          {!past && d.plan.id && <a className="quad-add" href={href('new-task', { quadrant: q })} aria-label={`Add a task to quadrant ${q}`}><Ic name="plus" size="sm" /> Add</a>}</div>)}</div>
-        {!past && (dnd.dragging || tasks.some(t => !t.quadrant && isOpen(t))) && <div className={`unplaced ${dnd.dragging ? 'dnd-active' : ''}`} {...dnd.target('none')}><span className="meta">Not placed yet:</span>
-          {tasks.filter(t => !t.quadrant && isOpen(t)).map(t => <button key={t.id} className="chip" {...dnd.item(t, t.description, () => setPlace(t))} aria-haspopup="dialog" aria-label={`Place ${t.description} in a quadrant`}>{t.description}</button>)}
-          {dnd.dragging && <span className="meta">Drop here to take a task out of the matrix</span>}</div>}
-        {dnd.ghost}
-        {!past && !d.plan.id && <p className="meta">Set the day’s main outcome first, then add tasks to the matrix.</p>}
-        {placements.length > 0 && <p className="meta">{placements.length} placement suggestion{placements.length > 1 ? 's are' : ' is'} waiting for your decision.</p>}
-        {placements.map(c => <SuggestionCardView key={c.id} card={c} showWhere={false} />)}
-      </details>
+      {lay.layout.right.filter(lay.show).map(k => <Fragment key={k}>{rightBlocks[k]}</Fragment>)}
     </section>
 
     {place && <Modal title="Place in the Time Matrix" onClose={() => setPlace(null)} footer={<button className="btn btn-ghost" onClick={() => setPlace(null)}>Close</button>}>
@@ -279,7 +314,7 @@ export function TodayPage() {
       </div>
     </Modal>}
     {dialog && <StatusDialog task={dialog.task} kind={dialog.kind} today={date} onClose={() => setDialog(null)} carryTo={dialog.carry ? date : undefined} />}
-  </div>;
+  </div></>;
 }
 
 /** Ruled 06:00–21:00 schedule of today's native entries; overlaps marked with the amber edge. */

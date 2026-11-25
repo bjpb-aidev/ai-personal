@@ -1,6 +1,6 @@
 // Planner frame (CC-06, DX-01 rev. 2): six divider tabs, ring-bound page, running head with Capture (CC-09) and the Mentor toggle,
 // in-canvas sub-tabs, then the page body and the mentor companion column (CC-07).
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import type { ReactNode } from 'react';
 import { Ic } from '../ui/icons.tsx';
 import type { IconName } from '../ui/icons.tsx';
@@ -16,6 +16,7 @@ import { smooth } from './Shell.tsx';
 import { useViewDate } from '../lib/viewdate.tsx';
 import { usePending } from '../mentor/suggestions.tsx';
 import { FULLDAY, FULLMON, isoWeek } from '../../shared/dates.ts';
+import { ShortcutHelp, useShortcuts } from './shortcuts.tsx';
 
 export type MentorCtx = 'today' | 'week' | 'month' | 'compass' | 'people' | 'reviews';
 export interface PlannerTab { k: string; label: string; icon: IconName; ctx: MentorCtx; sub?: [string, string][]; routes: string[] }
@@ -70,6 +71,11 @@ export function Planner({ route, children }: { route: string; children: ReactNod
   const label = d ? `Week ${isoWeek(t!)} · ${FULLDAY[d.getDay()]} ${d.getDate()} ${FULLMON[d.getMonth()]} ${d.getFullYear()}` : '';
   const grain = GRAIN[route];
   const pending = usePending().data?.cards.length ?? 0;
+  const [help, setHelp] = useState(false);
+  const shiftView = useCallback((by: -1 | 1) => { if (grain && view.ready) view.shift(grain, by); }, [grain, view]);
+  const openCapture = useCallback(() => setCapture(true), []);
+  const openHelp = useCallback(() => setHelp(true), []);
+  useShortcuts({ shift: grain ? shiftView : undefined, capture: openCapture, help: openHelp, route });
 
   return <div className="planner">
     <nav className="ptabs" aria-label="Planner sections">{PTABS.map(p =>
@@ -78,6 +84,7 @@ export function Planner({ route, children }: { route: string; children: ReactNod
       <div className="running-head">
         <span>{tab.label}</span>
         <span className="rh-right">{grain && view.ready ? <DateNav grain={grain} /> : <span>{label}</span>}
+          <button className="mentor-toggle kbd-btn" onClick={() => setHelp(true)} aria-label="Keyboard shortcuts" title="Keyboard shortcuts (?)"><kbd>?</kbd></button>
           <button className="mentor-toggle capture-btn" id="captureBtn" onClick={() => setCapture(true)} aria-haspopup="dialog"><Ic name="plus" size="sm" /> Capture</button>
           <button className="mentor-toggle" aria-expanded={open && !showPanel} aria-controls="companion" onClick={() => { if (showPanel) { setDayPanel(null); setOpen(true); } else setOpen(o => !o); }}>
             <Ic name="sparkle" size="sm" /> Mentor <span className="count-badge" aria-label={`${pending} pending suggestions`}>{pending}</span></button>
@@ -92,6 +99,7 @@ export function Planner({ route, children }: { route: string; children: ReactNod
       </div>
     </div>
     {capture && <CaptureDialog onClose={() => setCapture(false)} />}
+    {help && <ShortcutHelp onClose={() => setHelp(false)} />}
   </div>;
 }
 

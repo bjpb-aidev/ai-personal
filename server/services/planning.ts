@@ -192,6 +192,34 @@ export function createAction(db: Db, body: Row) {
   return db.tx(() => { const id = db.insert('action', { ...values, status: 'Not started', captured: 0 }); writeLinks(db, 'action', id, links); return id; });
 }
 
+/** Reads quick-add text: "A Call vendor", "B2 Draft memo", "C3. Tidy inbox" or just "Call vendor".
+ *  The priority letter must be a capital A, B or C followed by a space (or a number), so "a call with Sam" stays as typed. */
+export function parseQuickTask(raw: unknown): { description: string | null; priority: 'A' | 'B' | 'C'; sequence: number | null } {
+  const s = text(raw) ?? '';
+  const m = /^([ABC])(\d{1,3})?(?:[.:)\-]?\s+)(.+)$/.exec(s);
+  if (!m) return { description: s || null, priority: 'B', sequence: null };
+  return { description: text(m[3]), priority: m[1] as 'A' | 'B' | 'C', sequence: m[2] ? Number(m[2]) : null };
+}
+
+/** Quick add on Today (owner request, 25 Nov 2026): one line becomes a task on that day's list. Without a number it joins the end
+ *  of its priority group (A3 after A1 and A2). If the day has no plan yet, one is started and Today keeps asking for the outcome. */
+export function quickTask(db: Db, date: string, body: Row) {
+  if (!isDate(date)) throw new NotFoundError('Day');
+  const q = parseQuickTask(body.text);
+  new Check().require('text', q.description, 'Type the task first.').done();
+  return db.tx(() => {
+    let dp = db.get<Row>('SELECT id FROM daily_plan WHERE plan_date = ?', date);
+    if (!dp) {
+      db.insert('daily_plan', { plan_date: date, main_outcome: '' });
+      db.audit('Plan change', `Plan for ${shortDate(date)} started from quick add; main outcome not set yet`, 'F10');
+      dp = db.get<Row>('SELECT id FROM daily_plan WHERE plan_date = ?', date)!;
+    }
+    const next = Number(db.get<Row>('SELECT COALESCE(MAX(sequence_number), 0) AS n FROM action WHERE daily_plan_id = ? AND priority_class = ?', dp.id, q.priority)!.n) + 1;
+    const id = createAction(db, { description: q.description, planFor: 'day', date, priority: q.priority, sequence: q.sequence ?? next });
+    return { id, priority: q.priority, sequence: q.sequence ?? next };
+  });
+}
+
 /** Edit or organise a task (e.g. a captured task moved to a day, given a priority and a Big Rock). */
 export function updateAction(db: Db, id: string, body: Row) {
   return db.tx(() => {

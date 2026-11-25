@@ -778,3 +778,18 @@ body:has(.dnd-ghost) { cursor: grabbing; }
 /* Legend swatches */
 .src-legend { display: inline-flex; flex-wrap: wrap; gap: 12px; align-items: center; font-size: var(--text-small); }
 .sw.src-outlook, .sw.src-google, .sw.src-compass { background: var(--src-bg); border: 1px solid var(--src-edge); border-left-width: 3px; }
+
+/* ---- Today: quick add, jump-to row, Customise Today; keyboard shortcuts (25 Nov 2026) ---- */
+.jump-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 0 0 10px; }
+.jump-row .chip { cursor: pointer; border: 1px solid var(--card-border); background: var(--color-surface); font: 500 var(--text-xs) var(--font-body); color: var(--color-text); }
+.jump-row .chip:hover { background: var(--surface-hover); }
+.jump-row .jump-custom { margin-left: auto; }
+.task-quick { margin-top: 4px; }
+.cust-list { list-style: none; margin: 4px 0 12px; padding: 0; display: flex; flex-direction: column; gap: 2px; }
+.cust-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 4px 0; border-bottom: 1px solid var(--divider); }
+.cust-row .icon-btn:disabled { opacity: .35; cursor: default; }
+kbd { display: inline-block; min-width: 1.6em; padding: 1px 6px; border: 1px solid var(--card-border-strong); border-bottom-width: 2px; border-radius: 5px; background: var(--color-surface); color: var(--color-text); font: 600 var(--text-xs)/1.4 var(--font-body); text-align: center; }
+.kbd-btn kbd { border-bottom-width: 1px; }
+.shortcut-list { display: grid; grid-template-columns: auto 1fr; gap: 8px 16px; margin: 8px 0 0; }
+.shortcut-list > div { display: contents; }
+.shortcut-list dt { white-space: nowrap; } .shortcut-list dd { margin: 0; }

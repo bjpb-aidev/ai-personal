@@ -70,6 +70,7 @@ export function createApp(db: Db, provider: MentorProvider, opts: { fetcher?: Fe
   r.post('/days/:date/pull/:id', handle(req => { notPast(p(req.params.date)); return plan.pullIntoDay(db, p(req.params.id), p(req.params.date), req.body ?? {}); }));
   r.post('/days/:date/pull-all', handle(req => { notPast(p(req.params.date)); return plan.pullAllIntoDay(db, p(req.params.date)); }));
   r.get('/actions/:id', handle(req => plan.getAction(db, p(req.params.id))));
+  r.post('/days/:date/quick-task', handle(req => { notPast(p(req.params.date)); return plan.quickTask(db, p(req.params.date), req.body ?? {}); }));
   r.post('/actions', handle(req => { if (req.body?.planFor !== 'month') notPast(req.body?.date); return { id: plan.createAction(db, req.body) }; }));
   r.put('/actions/:id', handle(req => { if (req.body?.planFor !== 'month') notPast(req.body?.date); return plan.updateAction(db, p(req.params.id), req.body); }));
   r.put('/actions/:id/quadrant', handle(req => { notPast(plan.getAction(db, p(req.params.id)).dailyPlanDate); return plan.setQuadrant(db, p(req.params.id), req.body); }));
