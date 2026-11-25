@@ -24,7 +24,7 @@ export function ConnectionsPage() {
   const sel = route.params.id ?? (route.params.new ? 'new' : q.data?.[0]?.id ?? 'new');
   const current = q.data?.find(c => c.id === sel) ?? null;
   return <>
-    <PageHeader eyebrow="System Administration" title="Calendar Connections"
+    <PageHeader eyebrow="Settings" title="Calendar Connections"
       sub="Read-only: My Compass reads your Google Calendar and Outlook events and never creates, changes or deletes them."
       actions={<button className="btn btn-outline" onClick={() => setParams({ id: null, new: '1' })}><Ic name="plus" size="sm" /> Add connection</button>} />
     <div className="split">

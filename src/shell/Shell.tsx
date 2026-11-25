@@ -16,8 +16,8 @@ export const smooth = (): ScrollBehavior => window.matchMedia?.('(prefers-reduce
 
 const NAV: { cluster: string; items: { r: string; label: string; icon: IconName }[] }[] = [
   { cluster: 'Workspace', items: [{ r: 'today', label: 'Planner', icon: 'layers' }, { r: 'notebook', label: 'Notebook', icon: 'book' }] },
-  { cluster: 'Compliance', items: [{ r: 'audit', label: 'Audit Trail', icon: 'shield' }] },
-  { cluster: 'System Administration', items: [{ r: 'connections', label: 'Calendar Connections', icon: 'link' }] }
+  // Settings gathers what used to sit under Compliance and System Administration (owner request, 25 Nov 2026).
+  { cluster: 'Settings', items: [{ r: 'connections', label: 'Calendar Connections', icon: 'link' }, { r: 'audit', label: 'Audit Trail', icon: 'shield' }] }
 ];
 
 /** "Bernard B" → "BB"; a single word gives its first two letters ("Planner" → "PL"). */
@@ -32,7 +32,7 @@ function applyTheme(t: Theme) {
   else document.documentElement.setAttribute('data-theme', t);
 }
 
-export function Shell({ active, children }: { active: 'today' | 'notebook' | 'audit' | 'connections'; children: ReactNode }) {
+export function Shell({ active, children }: { active: 'today' | 'notebook' | 'audit' | 'connections' | 'search'; children: ReactNode }) {
   // Below 720px the rail always starts collapsed and overlays the canvas when expanded (CC-05).
   const narrow = () => window.innerWidth < 720;
   const [collapsed, setCollapsed] = useState(() => narrow() || store.get('mc-rail', '0') === '1');
@@ -60,6 +60,18 @@ export function Shell({ active, children }: { active: 'today' | 'notebook' | 'au
     el.addEventListener('scroll', onScroll, { passive: true });
     return () => el.removeEventListener('scroll', onScroll);
   }, []);
+  // "/" jumps to the search box from anywhere, except while typing (owner request, 25 Nov 2026).
+  useEffect(() => {
+    const on = (e: KeyboardEvent) => {
+      if (e.key !== '/' || e.ctrlKey || e.metaKey || e.altKey || e.defaultPrevented) return;
+      const t = e.target as HTMLElement | null;
+      if (t?.closest('input, textarea, select, [contenteditable=""], [contenteditable="true"]') || document.querySelector('[aria-modal="true"]')) return;
+      e.preventDefault(); document.getElementById('top-search')?.focus();
+    };
+    document.addEventListener('keydown', on);
+    return () => document.removeEventListener('keydown', on);
+  }, []);
+  const [q, setQ] = useState(() => (location.hash.startsWith('#search') ? new URLSearchParams(location.hash.split('?')[1] ?? '').get('q') ?? '' : ''));
   const toTop = () => { canvas.current?.scrollTo({ top: 0, behavior: smooth() }); canvas.current?.focus({ preventScroll: true }); };
 
   const name = me.data?.displayName ?? '';
@@ -82,6 +94,13 @@ export function Shell({ active, children }: { active: 'today' | 'notebook' | 'au
     <div className="main" onClickCapture={e => { if (narrow() && !collapsed) { e.preventDefault(); e.stopPropagation(); setCollapsed(true); } }}>
       <header className="topbar" style={{ position: 'relative' }}>
         <div className="app-name">My Compass</div>
+        <form className="top-search" role="search" onSubmit={e => { e.preventDefault(); const v = q.trim(); if (v) location.hash = `#search?q=${encodeURIComponent(v)}`; }}>
+          <label className="sr" htmlFor="top-search">Search My Compass</label>
+          <Ic name="search" size="sm" />
+          <input id="top-search" type="search" value={q} onChange={e => setQ(e.target.value)} placeholder="Search tasks, notes, pages…" autoComplete="off" maxLength={100}
+            onKeyDown={e => { if (e.key === 'Escape') { setQ(''); (e.target as HTMLInputElement).blur(); } }} />
+          <kbd aria-hidden="true">/</kbd>
+        </form>
         <button className="icon-btn" aria-label="Notifications, none unread" aria-haspopup="true" aria-expanded={pop === 'bell'} onClick={() => setPop(p => p === 'bell' ? null : 'bell')}><Ic name="bell" /></button>
         <button className="icon-btn" aria-label="Profile menu" aria-haspopup="true" aria-expanded={pop === 'profile'} onClick={() => setPop(p => p === 'profile' ? null : 'profile')}>
           <span className="avatar">{initials(name) || '··'}</span></button>

@@ -12,6 +12,7 @@ import { DailyTracker } from './tracker.tsx';
 import { DailyQuote } from './quote.tsx';
 import { CustomiseToday, JumpRow, QuickTask, useTodayLayout } from './todayLayout.tsx';
 import type { Jump } from './todayLayout.tsx';
+import { Nudges } from './find.tsx';
 import { useDragDrop } from '../ui/dnd.tsx';
 import { MiniCalendars } from '../ui/minical.tsx';
 import { href } from '../lib/router.tsx';
@@ -195,6 +196,7 @@ export function TodayPage() {
   ];
 
   return <>
+    {isToday && <Nudges date={date} />}
     <JumpRow items={jumps} onCustomise={() => setCustomising(true)} />
     {customising && <CustomiseToday layout={lay.layout} onSave={lay.save} onReset={lay.reset} onClose={() => setCustomising(false)} />}
     <div className="spread">

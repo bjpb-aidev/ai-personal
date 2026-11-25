@@ -1,6 +1,6 @@
 // Planner frame (CC-06, DX-01 rev. 2): six divider tabs, ring-bound page, running head with Capture (CC-09) and the Mentor toggle,
 // in-canvas sub-tabs, then the page body and the mentor companion column (CC-07).
-import { useCallback, useEffect, useState } from 'react';
+import { Fragment, useCallback, useEffect, useState } from 'react';
 import type { ReactNode } from 'react';
 import { Ic } from '../ui/icons.tsx';
 import type { IconName } from '../ui/icons.tsx';
@@ -19,14 +19,17 @@ import { FULLDAY, FULLMON, isoWeek } from '../../shared/dates.ts';
 import { ShortcutHelp, useShortcuts } from './shortcuts.tsx';
 
 export type MentorCtx = 'today' | 'week' | 'month' | 'compass' | 'people' | 'reviews';
-export interface PlannerTab { k: string; label: string; icon: IconName; ctx: MentorCtx; sub?: [string, string][]; routes: string[] }
+/** sub: [route, label, group?]. Groups show as small labels between the sub-tabs (Compass: Direction and Wisdom). */
+export interface PlannerTab { k: string; label: string; icon: IconName; ctx: MentorCtx; sub?: [string, string, string?][]; routes: string[] }
 
 export const PTABS: PlannerTab[] = [
   { k: 'today', label: 'Today', icon: 'sun', ctx: 'today', routes: ['today', 'new-task', 'edit-outcome', 'new-note', 'revise-adjustment', 'ink', 'trackers', 'new-tracker'] },
-  { k: 'week', label: 'Week', icon: 'calendar', ctx: 'week', sub: [['week', 'Week plan'], ['calendar', 'Calendar']], routes: ['week', 'calendar', 'new-bigrock', 'edit-week', 'new-deposit', 'new-renewal', 'new-entry', 'edit-entry'] },
+  { k: 'week', label: 'Week', icon: 'calendar', ctx: 'week', sub: [['week', 'Week plan'], ['calendar', 'Calendar']], routes: ['week', 'calendar', 'plan-week', 'new-bigrock', 'edit-week', 'new-deposit', 'new-renewal', 'new-entry', 'edit-entry'] },
   { k: 'month', label: 'Month', icon: 'grid', ctx: 'month', routes: ['month', 'new-monthly-item'] },
-  { k: 'mission', label: 'Compass', icon: 'compass', ctx: 'compass', sub: [['mission', 'Mission'], ['values', 'Values'], ['roles', 'Roles'], ['goals', 'Goals'], ['habits', '7 Habits'], ['stoic', 'Stoic'], ['influence', 'Circle of Influence']],
-    routes: ['mission', 'values', 'roles', 'goals', 'goal', 'goal-review', 'new-value', 'edit-value', 'edit-mission', 'edit-voice', 'new-role', 'new-goal', 'edit-goal', 'habits', 'stoic', 'influence', 'new-concern'] },
+  { k: 'compass', label: 'Compass', icon: 'compass', ctx: 'compass',
+    sub: [['compass', 'Mission', 'Direction'], ['values', 'Values', 'Direction'], ['roles', 'Roles', 'Direction'], ['goals', 'Goals', 'Direction'],
+      ['habits', '7 Habits', 'Wisdom'], ['stoic', 'Stoic', 'Wisdom'], ['influence', 'Circle of Influence', 'Wisdom']],
+    routes: ['compass', 'mission', 'values', 'roles', 'goals', 'goal', 'goal-review', 'new-value', 'edit-value', 'edit-mission', 'edit-voice', 'new-role', 'new-goal', 'edit-goal', 'habits', 'stoic', 'influence', 'new-concern'] },
   { k: 'people', label: 'People', icon: 'heart', ctx: 'people', sub: [['people', 'People'], ['conversations', 'Conversations'], ['delegations', 'Delegations'], ['developing', 'Developing Others']],
     routes: ['people', 'person', 'conversations', 'delegations', 'developing', 'new-prep', 'new-synergy', 'new-delegation', 'new-voice'] },
   { k: 'review-day', label: 'Reviews', icon: 'refresh', ctx: 'reviews', sub: [['review-day', 'Daily'], ['review-week', 'Weekly'], ['review-month', 'Monthly'], ['indicators', 'Indicators']],
@@ -38,7 +41,7 @@ export const tabFor = (r: string) => PTABS.find(t => t.routes.includes(r));
 const PARENT: Record<string, string> = {
   goal: 'goals', 'goal-review': 'goals', 'new-goal': 'goals', 'edit-goal': 'goals', person: 'people', 'new-bigrock': 'week', 'edit-week': 'week',
   'new-deposit': 'week', 'new-renewal': 'week', 'new-entry': 'calendar', 'edit-entry': 'calendar', 'new-value': 'values', 'edit-value': 'values',
-  'edit-mission': 'mission', 'edit-voice': 'mission', 'new-role': 'roles', 'new-prep': 'conversations', 'new-synergy': 'conversations',
+  'mission': 'compass', 'edit-mission': 'compass', 'edit-voice': 'compass', 'plan-week': 'week', 'new-role': 'roles', 'new-prep': 'conversations', 'new-synergy': 'conversations',
   'new-delegation': 'delegations', 'new-voice': 'developing', 'new-concern': 'influence'
 };
 
@@ -90,8 +93,9 @@ export function Planner({ route, children }: { route: string; children: ReactNod
             <Ic name="sparkle" size="sm" /> Mentor <span className="count-badge" aria-label={`${pending} pending suggestions`}>{pending}</span></button>
         </span>
       </div>
-      {tab.sub && <nav className="stabs" aria-label={`${tab.label} pages`}>{tab.sub.map(([r, l]) =>
-        <a key={r} href={`#${r}`} aria-current={sub === r ? 'page' : undefined}>{l}</a>)}</nav>}
+      {tab.sub && <nav className={`stabs ${tab.sub.some(x => x[2]) ? 'grouped' : ''}`} aria-label={`${tab.label} pages`}>{tab.sub.map(([r, l, g], i) =>
+        <Fragment key={r}>{g && g !== tab.sub![i - 1]?.[2] && <span className="stab-group" aria-hidden="true">{g}</span>}
+          <a href={`#${r}`} aria-current={sub === r ? 'page' : undefined} aria-label={g ? `${l} (${g})` : undefined}>{l}</a></Fragment>)}</nav>}
       <div className={`pgrid ${open || showPanel ? 'with-comp' : ''}`}>
         <div className="pmain">{children}</div>
         {showPanel ? <DayDetails key={dayPanel} date={dayPanel!} onClose={() => setDayPanel(null)} />

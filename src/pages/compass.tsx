@@ -165,7 +165,7 @@ export function GoalDetailPage({ id }: { id: string }) {
   if (q.isError || !q.data) return <ErrorState what="this goal" retry={() => q.refetch()} />;
   const { goal: g, bigRocks, reviews } = q.data;
   return <>
-    <PageHeader back={['#goals', 'Goals']} crumbs={[['Workspace'], ['Compass', '#mission'], ['Goals', '#goals'], [g.outcome]]} title={g.outcome}
+    <PageHeader back={['#goals', 'Goals']} crumbs={[['Workspace'], ['Compass', '#compass'], ['Goals', '#goals'], [g.outcome]]} title={g.outcome}
       actions={<><button className="btn btn-ghost" onClick={() => askMentor('Goals', 'Direction reflection')}><Ic name="sparkle" size="sm" /> Reflect</button>
         <a className="btn btn-outline" href={href('edit-goal', { id: g.id })}><Ic name="edit" size="sm" /> Edit</a>
         <a className="btn btn-primary" href={href('goal-review', { id: g.id })}>Review goal</a></>} />

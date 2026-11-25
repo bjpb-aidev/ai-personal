@@ -1,6 +1,6 @@
 import { useEffect } from 'react';
 import { QueryClientProvider } from '@tanstack/react-query';
-import { RouterProvider, useRouter } from './lib/router.tsx';
+import { RouterProvider, href, useRouter } from './lib/router.tsx';
 import { queryClient } from './lib/queries.ts';
 import { ViewDateProvider } from './lib/viewdate.tsx';
 import { Modal, ToastProvider } from './ui/feedback.tsx';
@@ -22,9 +22,12 @@ import { InkPage } from './pages/ink.tsx';
 import { NotebookPage } from './pages/notebook.tsx';
 import { TrackerForm, TrackersPage } from './pages/tracker.tsx';
 import * as F from './pages/forms.tsx';
+import { PlanWeekPage, SearchPage } from './pages/find.tsx';
+import { useViewDate } from './lib/viewdate.tsx';
+import { isDate } from '../shared/dates.ts';
 
 const TITLES: Record<string, string> = {
-  today: 'Today', week: 'Week plan', calendar: 'Calendar', month: 'Month', mission: 'Mission', values: 'Values', roles: 'Roles', goals: 'Goals', goal: 'Goal',
+  today: 'Today', week: 'Week plan', calendar: 'Calendar', month: 'Month', compass: 'Mission', mission: 'Mission', search: 'Search', 'plan-week': 'Plan your week', values: 'Values', roles: 'Roles', goals: 'Goals', goal: 'Goal',
   audit: 'Audit Trail', connections: 'Calendar Connections', 'new-task': 'New Task', 'edit-outcome': 'Edit Main Outcome', 'new-note': 'New Note',
   'new-bigrock': 'New Big Rock', 'edit-week': 'Edit Weekly Focus', 'new-monthly-item': 'New Monthly Item', 'new-entry': 'New Calendar Entry',
   'edit-entry': 'Edit Calendar Entry', 'new-value': 'New Value', 'edit-value': 'Edit Value', 'edit-mission': 'Edit Mission', 'edit-voice': 'Edit Voice',
@@ -41,7 +44,9 @@ function Page({ name, params }: { name: string; params: Record<string, string> }
     case 'week': return <WeekPage />;
     case 'calendar': return <CalendarPage />;
     case 'month': return <MonthPage />;
-    case 'mission': return <MissionPage />;
+    case 'compass': case 'mission': return <MissionPage />;
+    case 'search': return <SearchPage />;
+    case 'plan-week': return <PlanWeekPage />;
     case 'values': return <ValuesPage />;
     case 'roles': return <RolesPage />;
     case 'goals': return <GoalsPage />;
@@ -106,9 +111,19 @@ function Routed() {
   }, [name, params.id]);
   // "#mentor" opens the companion instead of navigating away (CC-07).
   useEffect(() => { if (name === 'mentor') { history.replaceState(null, '', '#today'); window.dispatchEvent(new CustomEvent('mc:mentor', { detail: {} })); } }, [name]);
-  const routeName = name === 'mentor' ? 'today' : name;
+  // The Compass tab lives at #compass; older #mission bookmarks still open it (25 Nov 2026).
+  useEffect(() => { if (name === 'mission') history.replaceState(null, '', href('compass', params)); }, [name, params]);
+  // ?date=YYYY-MM-DD on any planner address turns the planner to that date (used by search results, nudges and Plan your week).
+  const view = useViewDate();
+  useEffect(() => {
+    if (!isDate(params.date)) return;
+    view.set(params.date);
+    const { date: _d, ...rest } = params;
+    history.replaceState(null, '', href(name, rest));
+  }, [params.date]); // eslint-disable-line react-hooks/exhaustive-deps
+  const routeName = name === 'mentor' ? 'today' : name === 'mission' ? 'compass' : name;
   const inPlanner = !!tabFor(routeName);
-  const active = routeName === 'audit' ? 'audit' : routeName === 'connections' ? 'connections' : routeName === 'notebook' ? 'notebook' : 'today';
+  const active = routeName === 'audit' ? 'audit' : routeName === 'connections' ? 'connections' : routeName === 'notebook' ? 'notebook' : routeName === 'search' ? 'search' : 'today';
   return <Shell active={active}>
     {inPlanner ? <Planner route={routeName}><Page name={routeName} params={params} /></Planner> : <Page name={routeName} params={params} />}
     {pending && <Modal title="Discard your changes?" onClose={() => resolvePending(false)} initialFocus="[data-safe]"

@@ -7,7 +7,7 @@ import { QUICK_TASK_ID, requestQuickTaskFocus } from '../pages/todayLayout.tsx';
 export const SHORTCUTS: [string, string][] = [
   ['T', 'Today'], ['W', 'Week'], ['M', 'Month'],
   ['← / →', 'Previous / next day, week or month'],
-  ['N', 'New task (quick add on Today)'], ['C', 'Quick capture'], ['?', 'Show these shortcuts']
+  ['N', 'New task (quick add on Today)'], ['C', 'Quick capture'], ['/', 'Search everything'], ['?', 'Show these shortcuts']
 ];
 
 const typing = (t: EventTarget | null) => t instanceof HTMLElement && !!t.closest('input, textarea, select, [contenteditable=""], [contenteditable="true"]');
@@ -46,7 +46,7 @@ export function useShortcuts({ shift, capture, help, route }: { shift?: (by: -1 
 
 export function ShortcutHelp({ onClose }: { onClose: () => void }) {
   return <Modal title="Keyboard shortcuts" onClose={onClose} footer={<button className="btn btn-primary" onClick={onClose}>Close</button>}>
-    <p className="meta">Shortcuts work anywhere in the planner, except while you’re typing.</p>
+    <p className="meta">Shortcuts work anywhere in the planner (/ works everywhere), except while you’re typing.</p>
     <dl className="shortcut-list">{SHORTCUTS.map(([k, what]) => <div key={k}><dt>{k.split(' / ').map((x, i) => <span key={x}>{i > 0 && ' / '}<kbd>{x}</kbd></span>)}</dt><dd>{what}</dd></div>)}</dl>
   </Modal>;
 }

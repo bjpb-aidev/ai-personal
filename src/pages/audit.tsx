@@ -10,7 +10,7 @@ export function AuditPage() {
   const d = audit.data;
   const from = d ? (d.page - 1) * d.pageSize + 1 : 0, to = d ? Math.min(d.total, d.page * d.pageSize) : 0;
   return <>
-    <PageHeader eyebrow="Compliance" title="Audit Trail" sub="AI suggestions and your decisions, mentor interactions, calendar and status changes. Records are kept for 7 years from creation and can’t be edited." />
+    <PageHeader eyebrow="Settings" title="Audit Trail" sub="AI suggestions and your decisions, mentor interactions, calendar and status changes. Records are kept for 7 years from creation and can’t be edited." />
     <Card title="Records" icon="shield" raw>
       <Toolbar what="records" unit="record" count={d?.total ?? 0} list={list} facets={[{ key: 'type', label: 'Type', opts: (d?.types ?? []).map(t => [t, t] as [string, string]) }]} />
       {audit.isLoading ? <Skeleton /> : audit.isError ? <ErrorState what="the audit trail" retry={() => audit.refetch()} />

@@ -793,3 +793,29 @@ kbd { display: inline-block; min-width: 1.6em; padding: 1px 6px; border: 1px sol
 .shortcut-list { display: grid; grid-template-columns: auto 1fr; gap: 8px 16px; margin: 8px 0 0; }
 .shortcut-list > div { display: contents; }
 .shortcut-list dt { white-space: nowrap; } .shortcut-list dd { margin: 0; }
+
+/* ---- Settings rail, grouped Compass tabs, search, nudges, Plan your week (25 Nov 2026) ---- */
+.stabs.grouped { align-items: center; }
+.stab-group { font: 700 var(--text-micro)/1 var(--font-body); letter-spacing: .06em; text-transform: uppercase; color: var(--color-text-muted); padding: 0 2px 0 10px; }
+.stab-group:first-child { padding-left: 0; }
+.stab-group:not(:first-child) { border-left: 1px solid var(--divider); margin-left: 6px; }
+.top-search { position: relative; display: flex; align-items: center; gap: 6px; flex: 0 1 340px; margin-left: auto; margin-right: 8px; padding: 0 8px; height: 34px;
+  border: 1px solid var(--card-border-strong); border-radius: var(--radius-control); background: var(--color-surface); color: var(--color-text-muted); }
+.top-search:focus-within { outline: 2px solid var(--color-primary); outline-offset: 1px; }
+.top-search input { flex: 1; min-width: 0; border: 0; outline: none; background: transparent; color: var(--color-text); font: 400 var(--text-small) var(--font-body); }
+@media (max-width: 640px) { .top-search kbd { display: none; } .top-search { flex-basis: 160px; } }
+.search-hits { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
+.search-hits li + li { border-top: 1px solid var(--divider); }
+.search-hits a { display: flex; flex-direction: column; gap: 2px; padding: 8px 4px; color: inherit; text-decoration: none; border-radius: 6px; }
+.search-hits a:hover, .search-hits a:focus-visible { background: var(--surface-hover); }
+.sh-title { font-weight: 600; overflow-wrap: anywhere; } .sh-snip { font-size: var(--text-small); color: var(--color-text-muted); overflow-wrap: anywhere; }
+mark { background: var(--badge-warning-bg); color: var(--badge-warning-fg); border-radius: 2px; padding: 0 1px; }
+.nudges { display: flex; flex-direction: column; gap: 6px; margin: 0 0 10px; }
+.nudge { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 8px 12px; border-radius: var(--radius-control); background: var(--badge-info-bg); color: var(--badge-info-fg); border-left: 3px solid var(--color-primary); }
+.nudge .grow { display: flex; flex-direction: column; gap: 2px; flex: 1 1 240px; min-width: 0; } .nudge .meta { color: inherit; opacity: .85; }
+.plan-steps { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.plan-steps li { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; padding: 12px 14px; border: 1px solid var(--card-border); border-radius: var(--radius-card, 10px); background: var(--color-surface); }
+.plan-steps li .grow { display: flex; flex-direction: column; gap: 2px; flex: 1 1 260px; min-width: 0; }
+.plan-steps .ps-num { flex: none; width: 28px; height: 28px; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; font-weight: 700; background: var(--surface-hover); color: var(--color-text); }
+.plan-steps li.done .ps-num { background: var(--badge-success-bg); color: var(--badge-success-fg); }
+.plan-steps .ps-status { font-size: var(--text-small); font-weight: 600; } .plan-steps li.done .ps-status { color: var(--badge-success-fg); }

@@ -47,7 +47,7 @@ export function HabitsPage() {
       prompt: 'What can I do about this, starting today?', where: [['Circle of Influence', 'influence'], ['Today', 'today']] },
     { n: '2', name: 'Begin with the End in Mind', principle: 'Define purpose and what success looks like before you act.', icon: 'flag',
       ev: [e.mission ? `Mission on version ${e.mission.version}, saved ${shortDate(e.mission.savedAt.slice(0, 10))}` : 'No mission written yet', `${plural(e.values, 'value')} with observable behaviours`, `${plural(e.activeGoals, 'active goal')} with success measures`],
-      prompt: 'What would a successful result look like, and how will I know?', where: [['Mission', 'mission'], ['Values', 'values'], ['Goals', 'goals']] },
+      prompt: 'What would a successful result look like, and how will I know?', where: [['Mission', 'compass'], ['Values', 'values'], ['Goals', 'goals']] },
     { n: '3', name: 'Put First Things First', principle: 'Give your most important priorities time before the week fills up.', icon: 'target',
       ev: [`${e.bigRocks.completed} of ${e.bigRocks.total} Big Rocks completed so far`, `${e.bigRocks.scheduled} of ${e.bigRocks.total} Big Rocks have protected time`, `${e.todayTasks.q2} of ${e.todayTasks.total} of today’s tasks in Quadrant II`],
       prompt: 'What important work needs time before the week fills up?', where: [['Week', 'week'], ['Calendar', 'calendar'], ['Today', 'today']] },
@@ -66,7 +66,7 @@ export function HabitsPage() {
   ];
   const E: CardDef = { n: '8th', name: 'Find Your Voice and Inspire Others to Find Theirs', principle: 'Move from personal effectiveness to contribution and leadership.', icon: 'sparkle',
     ev: [e.voice ? `Voice statement: “${e.voice}”` : 'Voice statement not written yet', `${plural(e.delegations, 'stewardship delegation')} (results, not tasks)`, `${plural(e.voicePlans, 'development plan')}`],
-    prompt: 'Whose voice could I help bring out this week?', where: [['Find Your Voice', 'mission'], ['Delegations', 'delegations'], ['Developing Others', 'developing']] };
+    prompt: 'Whose voice could I help bring out this week?', where: [['Find Your Voice', 'compass'], ['Delegations', 'delegations'], ['Developing Others', 'developing']] };
   return <>{head}
     <div className="continuum" aria-label="Maturity continuum">
       <div><span className="eyebrow">Dependence</span><strong>“You”</strong><span className="meta">Others are responsible for my results</span></div>

@@ -58,7 +58,8 @@ export function WeekPage() {
   }
 
   return <>
-    <PageHeader back={['#today', 'Today']} eyebrow="Weekly Compass" title={`Week of ${weekRange(ws)}`} />
+    <PageHeader back={['#today', 'Today']} eyebrow="Weekly Compass" title={`Week of ${weekRange(ws)}`}
+      actions={<a className="btn btn-outline" href="#plan-week"><Ic name="calendar" size="sm" /> Plan your week</a>} />
     <section className="card"><div className="card-b">
       <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between', gap: 12, alignItems: 'flex-start' }}>
         <div style={{ display: 'flex', flexDirection: 'column', gap: 6, minWidth: 0, flex: '1 1 320px' }}>

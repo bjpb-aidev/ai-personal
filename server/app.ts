@@ -13,6 +13,8 @@ import { evidence } from './services/evidence.ts';
 import * as pages from './services/pages.ts';
 import * as nb from './services/notebook.ts';
 import * as quotes from './services/quotes.ts';
+import { search } from './services/search.ts';
+import { nudges, weekPlanning } from './services/nudges.ts';
 import { ValidationError } from './http.ts';
 import type { MentorProvider } from './mentor/provider.ts';
 import * as rel from './services/relationships.ts';
@@ -62,6 +64,10 @@ export function createApp(db: Db, provider: MentorProvider, opts: { fetcher?: Fe
   r.post('/monthly-items', handle(req => ({ id: plan.saveMonthlyItem(db, req.body) })));
   r.get('/weeks/:start', handle(req => { const ws = p(req.params.start); return { ...plan.getWeek(db, ws), deposits: rel.depositsBetween(db, ws, addDays(ws, 6)), renewal: rel.renewalForWeek(db, ws), planItems: sug.listPlanItems(db, ws) }; }));
   r.put('/weeks/:start/focus', handle(req => ({ id: plan.saveWeekFocus(db, p(req.params.start), req.body) })));
+  // Search, nudges and the week-planning steps (owner request, 25 Nov 2026)
+  r.get('/search', handle(req => search(db, req.query.q)));
+  r.get('/nudges', handle(() => nudges(db)));
+  r.get('/weeks/:start/planning', handle(req => { const ws = p(req.params.start); if (!/^\d{4}-\d{2}-\d{2}$/.test(ws)) throw new ValidationError({ start: 'Enter a date.' }); return weekPlanning(db, ws); }));
   r.post('/weeks/:start/confirm', handle(req => plan.confirmWeek(db, p(req.params.start))));
   r.post('/big-rocks', handle(req => ({ id: plan.saveBigRock(db, req.body) })));
   r.patch('/big-rocks/:id', handle(req => plan.updateBigRock(db, p(req.params.id), req.body)));
