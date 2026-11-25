@@ -7,7 +7,7 @@ import { Modal, useToast } from '../ui/feedback.tsx';
 import { api } from '../lib/api.ts';
 import { useCalendar, useDay, useExternal, useRefresh, useRetrieveOnOpen } from '../lib/queries.ts';
 import { usePlanMe } from '../lib/viewdate.tsx';
-import { Freshness, srcShort } from './external.tsx';
+import { CatDot, Freshness, srcClass, srcShort } from './external.tsx';
 import { DailyTracker } from './tracker.tsx';
 import { DailyQuote } from './quote.tsx';
 import { useDragDrop } from '../ui/dnd.tsx';
@@ -290,14 +290,14 @@ function Schedule({ entries, external }: { entries: CalendarEntry[]; external: E
   const hours = Array.from({ length: 16 }, (_, i) => 6 + i);
   const outside = [...entries, ...timed].filter(e => toMin(e.start) < 360 || toMin(e.start) >= 22 * 60);
   return <div className="sched">
-    {allDay.map(e => <div key={e.id} className="appt ext" style={{ margin: '4px 0' }} title={`${e.source} · read-only`}><span>All day: {e.title}</span><span className="tm">{srcShort(e.source)} · read-only</span></div>)}
+    {allDay.map(e => <div key={e.id} className={`appt ext ${srcClass(e.source)}`} style={{ margin: '4px 0' }} title={`${e.source} · read-only`}><span>All day: {e.title}</span><span className="tm">{srcShort(e.source)} · read-only</span></div>)}
     {outside.length > 0 && <p className="meta">Also today: {outside.map(e => `${e.title} ${e.start}`).join(', ')}</p>}
     {hours.map(h => <div key={h} className="sched-row"><span className="hr">{String(h).padStart(2, '0')}:00</span><div className="slot">
       {entries.filter(e => Math.floor(toMin(e.start) / 60) === h).map(e =>
-        <a key={e.id} className={`appt ${e.category === 'Big Rock' ? 'bigrock' : 'native'} ${e.overlaps ? 'conflict' : ''}`} href={href('edit-entry', { id: e.id })}>
-          <span>{e.title}</span><span className="tm">{e.start}–{e.end}{e.actionId ? ' · task session' : ''}{e.overlaps ? ' · overlaps' : ''}</span></a>)}
+        <a key={e.id} className={`appt src-compass ${e.category === 'Big Rock' ? 'bigrock' : 'native'} ${e.overlaps ? 'conflict' : ''}`} href={href('edit-entry', { id: e.id })}>
+          <span><CatDot category={e.category} /> {e.title}</span><span className="tm">{e.start}–{e.end}{e.actionId ? ' · task session' : ''}{e.overlaps ? ' · overlaps' : ''}</span></a>)}
       {timed.filter(e => Math.floor(toMin(e.start) / 60) === h).map(e =>
-        <div key={e.id} className={`appt ext ${e.overlaps ? 'conflict' : ''}`} title={`${e.source} · read-only`}>
+        <div key={e.id} className={`appt ext ${srcClass(e.source)} ${e.overlaps ? 'conflict' : ''}`} title={`${e.source} · read-only`}>
           <span>{e.title}</span><span className="tm">{e.start}–{e.end} · {srcShort(e.source)} · read-only{e.overlaps ? ' · overlaps' : ''}</span></div>)}
     </div></div>)}
   </div>;

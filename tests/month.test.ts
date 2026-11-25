@@ -57,6 +57,6 @@ describe('Month view', () => {
     await post('/api/calendar', { title: 'Focus', date: '2026-10-13', start: '09:00', end: '10:00', category: 'Focused work' });
     const d = (await request(app).get('/api/months/2026-10/calendar')).body.days['2026-10-13'];
     expect(d.tasks).toEqual({ done: 1, total: 2 });
-    expect(d.items).toEqual([expect.objectContaining({ cat: 'focus', title: 'Focus', time: '09:00', end: '10:00' })]);
+    expect(d.items).toEqual([expect.objectContaining({ cat: 'focus', title: 'Focus', time: '09:00', end: '10:00', src: 'compass' })]);
   });
 });

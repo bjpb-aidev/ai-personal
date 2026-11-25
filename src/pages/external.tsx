@@ -5,6 +5,14 @@ import { href } from '../lib/router.tsx';
 import type { Connection, Provider } from '../../shared/domain.ts';
 
 export const srcShort = (p: Provider) => (p === 'Microsoft Outlook' ? 'Outlook' : 'Google');
+/** Appointment shade by source (owner request, 25 Nov 2026): Outlook blue, Google orange, My Compass green. */
+export const srcClass = (p: Provider) => (p === 'Microsoft Outlook' ? 'src-outlook' : 'src-google');
+const ENTRY_CAT: Record<string, string> = { 'Big Rock': 'bigrock', 'Focused work': 'focus', 'Relationship activity': 'relationship', 'Renewal activity': 'renewal', 'Personal commitment': 'personal' };
+/** The category dot kept on green My Compass entries, so the category still shows. */
+export const CatDot = ({ category }: { category: string }) => <span className={`cat-dot c-${ENTRY_CAT[category] ?? 'focus'}`} title={category} aria-hidden="true" />;
+/** Outlook · Google · My Compass key, shown on Calendar and Month. */
+export const SourceLegend = () => <span className="src-legend" aria-label="Appointment colours">
+  <span><i className="sw src-outlook" />Outlook</span><span><i className="sw src-google" />Google Calendar</span><span><i className="sw src-compass" />My Compass</span></span>;
 
 const ago = (iso: string | null) => {
   if (!iso) return 'not yet';

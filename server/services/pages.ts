@@ -85,7 +85,8 @@ export function saveInk(db: Db, date: string, body: Row) {
 }
 
 // ---------- Monthly calendar grid ----------
-export interface GridItem { kind: string; cat: string; title: string; time?: string; end?: string; readOnly?: boolean }
+/** src shades the item by where it comes from (25 Nov 2026): Outlook blue, Google orange, My Compass green. */
+export interface GridItem { kind: string; cat: string; title: string; time?: string; end?: string; readOnly?: boolean; src: 'outlook' | 'google' | 'compass' }
 export interface GridDay { items: GridItem[]; outcome: string | null; reviewed: boolean; ink: boolean; tasks: { done: number; total: number } }
 
 /** Category key for the month view's colour dots and filters (owner request, 27 Oct 2026). */
@@ -104,12 +105,12 @@ export function monthGrid(db: Db, month: string) {
     Object.assign(day(p.plan_date as string), { outcome: (p.main_outcome as string) || null, reviewed: !!p.reviewed, tasks: { done: Number(p.done), total: Number(p.total) } });
   for (const i of db.all<Row>(`SELECT i.item_type, i.description, i.item_date FROM monthly_item i JOIN monthly_overview m ON m.id = i.monthly_overview_id
       WHERE m.month = ? AND i.item_date IS NOT NULL`, month))
-    day(i.item_date as string).items.push({ kind: i.item_type as string, cat: i.item_type === 'Milestone' ? 'milestone' : 'commitment', title: i.description as string });
-  for (const e of listEntries(db, from, to)) day(e.date).items.push({ kind: e.category, cat: ENTRY_CAT[e.category] ?? 'focus', title: e.title, time: e.start, end: e.end });
-  for (const x of listExternal(db, from, to)) day(x.date).items.push({ kind: `External (${x.source})`, cat: 'external', title: x.title, time: x.allDay ? undefined : x.start, end: x.allDay ? undefined : x.end, readOnly: true });
-  for (const d of depositsBetween(db, from, to)) day(d.date).items.push({ kind: 'Deposit', cat: 'deposit', title: `${d.personName}: ${d.description}` });
+    day(i.item_date as string).items.push({ kind: i.item_type as string, cat: i.item_type === 'Milestone' ? 'milestone' : 'commitment', title: i.description as string, src: 'compass' });
+  for (const e of listEntries(db, from, to)) day(e.date).items.push({ kind: e.category, cat: ENTRY_CAT[e.category] ?? 'focus', title: e.title, time: e.start, end: e.end, src: 'compass' });
+  for (const x of listExternal(db, from, to)) day(x.date).items.push({ kind: `External (${x.source})`, cat: 'external', title: x.title, time: x.allDay ? undefined : x.start, end: x.allDay ? undefined : x.end, readOnly: true, src: x.source === 'Microsoft Outlook' ? 'outlook' : 'google' });
+  for (const d of depositsBetween(db, from, to)) day(d.date).items.push({ kind: 'Deposit', cat: 'deposit', title: `${d.personName}: ${d.description}`, src: 'compass' });
   for (const r of db.all<Row>(`SELECT planned_date, planned_time, activity FROM renewal_commitment WHERE planned_date BETWEEN ? AND ?`, from, to))
-    day(r.planned_date as string).items.push({ kind: 'Renewal activity', cat: 'renewal', title: r.activity as string, time: (r.planned_time as string) ?? undefined });
+    day(r.planned_date as string).items.push({ kind: 'Renewal activity', cat: 'renewal', title: r.activity as string, time: (r.planned_time as string) ?? undefined, src: 'compass' });
   for (const k of db.all<Row>('SELECT page_date FROM ink_page WHERE page_date BETWEEN ? AND ? AND strokes <> ?', from, to, '[]')) day(k.page_date as string).ink = true;
   for (const d of Object.values(days)) d.items.sort((a, b) => (a.time ?? '').localeCompare(b.time ?? ''));
   return { month, days };

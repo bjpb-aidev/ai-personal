@@ -1,7 +1,7 @@
 /* My Compass design system - ported from the UI Specification mockup v11 (CC-01). Palette: Evergreen & Stone (DX-03). */
 /* Palette: Evergreen & Stone (adopted 14 Oct 2026, DX-03). Layout: master shell — full-height left rail owning the corner, slim 52px top bar over the main column, scrolling canvas. */
 :root {
-  --cat-bigrock: #1E4D45; --cat-focus: #2F6FB0; --cat-relationship: #B0517E; --cat-renewal: #3B7D23; --cat-personal: #7E5BC4; --cat-external: #8A9099; --cat-milestone: #B7791F; --cat-commitment: #55606E; --cat-deposit: #C2603F;
+  --cat-bigrock: #1E4D45; --cat-focus: #9C4F96; --cat-relationship: #B0517E; --cat-renewal: #3B7D23; --cat-personal: #7E5BC4; --cat-external: #8A9099; --cat-milestone: #B7791F; --cat-commitment: #55606E; --cat-deposit: #C2603F;
   color-scheme: light;
   --color-primary: #1E4D45; --color-primary-hover: #163C36; --color-primary-contrast: #FFFFFF;
   --color-accent: #2F6B5F; --color-secondary-violet: #6A5D52; --color-secondary-blue: #2F6690;
@@ -29,7 +29,7 @@
   --rail-w: 240px;
 }
 @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
-  --cat-bigrock: #7FC4B5; --cat-focus: #7FB2E5; --cat-relationship: #E79BC0; --cat-renewal: #8CCB72; --cat-personal: #B9A2EC; --cat-external: #9AA1AB; --cat-milestone: #E8B65A; --cat-commitment: #B3BCC8; --cat-deposit: #EE9A7D;
+  --cat-bigrock: #7FC4B5; --cat-focus: #D9A0D4; --cat-relationship: #E79BC0; --cat-renewal: #8CCB72; --cat-personal: #B9A2EC; --cat-external: #9AA1AB; --cat-milestone: #E8B65A; --cat-commitment: #B3BCC8; --cat-deposit: #EE9A7D;
   color-scheme: dark;
   --color-primary: #7FC4B5; --color-primary-hover: #98D1C4; --color-primary-contrast: #0D2420;
   --chrome-bg: #0B1210; --chrome-text: #E3EAE7; --chrome-muted: #98A6A0; --chrome-hover: rgba(255,255,255,0.08); --chrome-edge: rgba(0,0,0,0.5);
@@ -53,7 +53,7 @@
  --color-danger: #A8261D;
 } }
 :root[data-theme="dark"] {
-  --cat-bigrock: #7FC4B5; --cat-focus: #7FB2E5; --cat-relationship: #E79BC0; --cat-renewal: #8CCB72; --cat-personal: #B9A2EC; --cat-external: #9AA1AB; --cat-milestone: #E8B65A; --cat-commitment: #B3BCC8; --cat-deposit: #EE9A7D;
+  --cat-bigrock: #7FC4B5; --cat-focus: #D9A0D4; --cat-relationship: #E79BC0; --cat-renewal: #8CCB72; --cat-personal: #B9A2EC; --cat-external: #9AA1AB; --cat-milestone: #E8B65A; --cat-commitment: #B3BCC8; --cat-deposit: #EE9A7D;
   color-scheme: dark;
   --color-primary: #7FC4B5; --color-primary-hover: #98D1C4; --color-primary-contrast: #0D2420;
   --chrome-bg: #0B1210; --chrome-text: #E3EAE7; --chrome-muted: #98A6A0; --chrome-hover: rgba(255,255,255,0.08); --chrome-edge: rgba(0,0,0,0.5);
@@ -737,3 +737,44 @@ body:has(.dnd-ghost) { cursor: grabbing; }
 .note-capture input { flex: 1 1 14rem; min-width: 0; font: 400 var(--text-body)/1.5 var(--font-body); padding: 6px 10px; min-height: 32px; border: 1px solid var(--card-border-strong); border-radius: var(--radius-control); background: var(--color-surface); color: var(--color-text); }
 .note-capture input[aria-invalid=true] { border-color: var(--color-danger, #b42318); }
 .note-capture .field-msg { flex-basis: 100%; font-size: var(--text-small); color: var(--color-danger, #b42318); }
+
+/* ---- Appointment shades by source (25 Nov 2026): Outlook blue, Google Calendar orange, My Compass green ----
+   Focused work moved from blue to plum so Outlook is the only blue on the calendar. Category still shows as a dot. */
+:root {
+  --src-outlook-bg: #DCEAFB; --src-outlook-fg: #17406F; --src-outlook-edge: #2F6FB0;
+  --src-google-bg: #FDE5CF; --src-google-fg: #7A3B0C; --src-google-edge: #E07B24;
+  --src-compass-bg: #DFF0E0; --src-compass-fg: #1F4D26; --src-compass-edge: #3B8A45;
+}
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
+  --src-outlook-bg: #1B3350; --src-outlook-fg: #C4DDF7; --src-outlook-edge: #5E9BE0;
+  --src-google-bg: #4A2F18; --src-google-fg: #F8D3AE; --src-google-edge: #F09A4E;
+  --src-compass-bg: #1D3A22; --src-compass-fg: #C3E6C6; --src-compass-edge: #6CBF77;
+} }
+:root[data-theme="dark"] {
+  --src-outlook-bg: #1B3350; --src-outlook-fg: #C4DDF7; --src-outlook-edge: #5E9BE0;
+  --src-google-bg: #4A2F18; --src-google-fg: #F8D3AE; --src-google-edge: #F09A4E;
+  --src-compass-bg: #1D3A22; --src-compass-fg: #C3E6C6; --src-compass-edge: #6CBF77;
+}
+.src-outlook { --src-bg: var(--src-outlook-bg); --src-fg: var(--src-outlook-fg); --src-edge: var(--src-outlook-edge); }
+.src-google { --src-bg: var(--src-google-bg); --src-fg: var(--src-google-fg); --src-edge: var(--src-google-edge); }
+.src-compass { --src-bg: var(--src-compass-bg); --src-fg: var(--src-compass-fg); --src-edge: var(--src-compass-edge); }
+
+/* My Compass entries: solid green with a green edge; Big Rocks a little bolder */
+.ev.src-compass, .appt.src-compass { background: var(--src-bg); color: var(--src-fg); border: 1px solid transparent; border-left: 3px solid var(--src-edge); }
+.ev.src-compass.bigrock, .appt.src-compass.bigrock { border-left-width: 5px; font-weight: 600; }
+/* Outlook and Google events: their shade with a light stripe and dashed edge, so read-only still reads at a glance */
+.ev.ext.src-outlook, .ev.ext.src-google, .appt.ext.src-outlook, .appt.ext.src-google, .chip.allday.src-outlook, .chip.allday.src-google {
+  background: repeating-linear-gradient(135deg, var(--src-bg) 0 6px, color-mix(in srgb, var(--src-bg) 72%, var(--color-surface)) 6px 12px);
+  color: var(--src-fg); border: 1px dashed var(--src-edge); border-left: 3px solid var(--src-edge); }
+.ev .cat-dot, .appt .cat-dot { width: 7px; height: 7px; vertical-align: 1px; box-shadow: 0 0 0 1.5px var(--color-surface); }
+/* Overlaps keep their amber marker on top of the source shade */
+.ev.conflict.src-compass, .ev.conflict.src-outlook, .ev.conflict.src-google, .appt.conflict.src-compass, .appt.conflict.src-outlook, .appt.conflict.src-google { border-left-color: var(--color-secondary-sunray); }
+
+/* Month grid and Day details */
+.mg-item.src-outlook, .mg-item.src-google, .mg-item.src-compass { background: var(--src-bg); color: var(--src-fg); border-left: 2px solid var(--src-edge); }
+.mg-item.ro { font-style: italic; }
+.dd-agenda li.src-outlook, .dd-agenda li.src-google, .dd-agenda li.src-compass { border-left-color: var(--src-edge); background: color-mix(in srgb, var(--src-bg) 60%, transparent); border-radius: 0 6px 6px 0; padding: 4px 8px 4px 10px; }
+
+/* Legend swatches */
+.src-legend { display: inline-flex; flex-wrap: wrap; gap: 12px; align-items: center; font-size: var(--text-small); }
+.sw.src-outlook, .sw.src-google, .sw.src-compass { background: var(--src-bg); border: 1px solid var(--src-edge); border-left-width: 3px; }

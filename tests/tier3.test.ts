@@ -95,6 +95,16 @@ describe('US-020 external events', () => {
     const audit = (await request(app).get('/api/audit?type=External%20event%20copy')).body.rows;
     expect(audit[0]).toMatchObject({ what: '12 events retrieved from Microsoft Outlook', by: 'Planner', feature: 'F16' });
   });
+  it('marks each month-grid item with its source, so Outlook, Google and My Compass get their own shade (25 Nov 2026)', async () => {
+    await connect();
+    await post('/api/connections', { provider: 'Google Calendar', account: 'me@gmail.com', url: 'https://calendar.google.com/calendar/ical/x/private-abc/basic.ics' });
+    await post('/api/calendar', { title: 'Write brief', date: '2026-10-13', start: '14:00', end: '15:00', category: 'Focused work' });
+    const items = (await request(app).get('/api/months/2026-10/calendar')).body.days['2026-10-13'].items as { title: string; src: string; kind: string }[];
+    expect(items.find(i => i.title === 'Write brief')?.src).toBe('compass');
+    expect(new Set(items.filter(i => i.kind === 'External (Microsoft Outlook)').map(i => i.src))).toEqual(new Set(['outlook']));
+    expect(new Set(items.filter(i => i.kind === 'External (Google Calendar)').map(i => i.src))).toEqual(new Set(['google']));
+    expect(items.some(i => i.kind === 'External (Google Calendar)')).toBe(true);
+  });
   it('re-retrieval updates copies instead of duplicating them, and hides events gone from the feed', async () => {
     await connect();
     feed.text = FEED.replace(/BEGIN:VEVENT\nUID:vendor-prep[\s\S]*?END:VEVENT\n/, '');

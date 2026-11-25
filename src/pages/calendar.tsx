@@ -9,7 +9,7 @@ import { useToast } from '../ui/feedback.tsx';
 import { api } from '../lib/api.ts';
 import { useCalendar, useExternal, useRefresh, useRetrieveOnOpen } from '../lib/queries.ts';
 import { usePlanMe } from '../lib/viewdate.tsx';
-import { Freshness, srcShort } from './external.tsx';
+import { CatDot, Freshness, SourceLegend, srcClass, srcShort } from './external.tsx';
 import { href, useRouter } from '../lib/router.tsx';
 import type { CalendarEntry, ExternalEvent } from '../../shared/domain.ts';
 import { DAYS, addDays, fromMin, shortDate, toMin, weekRange } from '../../shared/dates.ts';
@@ -142,9 +142,8 @@ export function CalendarPage() {
       actions={<><a className="btn btn-outline" href="#connections"><Ic name="link" size="sm" /> Connections</a><a className="btn btn-primary" href="#new-entry"><Ic name="plus" size="sm" /> Add calendar entry</a></>} />
     <Freshness />
     <div className="legend">
-      <span><i className="sw" style={{ background: 'var(--badge-violet-bg)' }} />Big Rock</span>
-      <span><i className="sw" style={{ background: 'var(--badge-info-bg)' }} />Other My Compass entry</span>
-      <span><i className="sw" style={{ background: 'repeating-linear-gradient(135deg,var(--color-surface) 0 3px,var(--surface-hover) 3px 6px)' }} />Google Calendar / Outlook (read-only)</span>
+      <SourceLegend />
+      <span className="meta">Outlook and Google events are read-only; the dot on a My Compass entry shows its category.</span>
       {overlapCount ? <span><Pill kind="warning">{`Overlapping entries: ${overlapCount}`}</Pill> marked with an amber edge</span> : <span><Pill kind="success">No overlaps</Pill></span>}
     </div>
     <Card title="Week" icon="calendar" raw>
@@ -153,7 +152,7 @@ export function CalendarPage() {
           onPointerCancel={() => { drag.current = null; refresh(); }}>
           <div className="dh" aria-hidden="true" />
           {days.map(d => <div key={d} className={`dh ${d === me.data?.realToday ? 'today' : ''}`}>{DAYS[new Date(d + 'T00:00:00').getDay()]} {Number(d.slice(8))}{d === me.data?.realToday ? ' · Today' : ''}
-            {allDay.filter(e => e.date <= d && d < addDays(e.date, 1)).map(e => <span key={e.id} className="chip" style={{ display: 'flex', marginTop: 4, fontWeight: 500 }} title={`${e.source} · read-only`}>{e.title} · {srcShort(e.source)}</span>)}</div>)}
+            {allDay.filter(e => e.date <= d && d < addDays(e.date, 1)).map(e => <span key={e.id} className={`chip allday ${srcClass(e.source)}`} style={{ display: 'flex', marginTop: 4, fontWeight: 500 }} title={`${e.source} · read-only`}>{e.title} · {srcShort(e.source)}</span>)}</div>)}
           <div className="hours" style={{ height: ((END - START) / 60) * H }}>{Array.from({ length: (END - START) / 60 }, (_, i) =>
             <span key={i} style={{ top: i * H }}>{String(6 + i).padStart(2, '0')}:00</span>)}</div>
           {days.map((d, i) => <div key={d} className="day" data-i={i} data-date={d} style={{ height: ((END - START) / 60) * H }} title="Click an empty slot to add an entry">
@@ -164,10 +163,10 @@ export function CalendarPage() {
               if (en <= START || s >= END) return null;
               const { lane, of } = lay.get(e.id)!;
               const pos = of > 1 ? { left: `calc(${(lane / of) * 100}% + 2px)`, right: 'auto', width: `calc(${100 / of}% - 4px)` } : {};
-              return <div key={e.id} className={`ev edit ${e.category === 'Big Rock' ? 'bigrock' : 'native'} ${e.overlaps ? 'conflict' : ''}`} data-ev={e.id} tabIndex={0} role="button"
+              return <div key={e.id} className={`ev edit src-compass ${e.category === 'Big Rock' ? 'bigrock' : 'native'} ${e.overlaps ? 'conflict' : ''}`} data-ev={e.id} tabIndex={0} role="button"
                 aria-label={`${e.title}, ${shortDate(e.date)} ${e.start} to ${e.end}${e.overlaps ? ', overlaps another commitment' : ''}. Drag to move, drag the bottom edge to resize, or press Enter to edit. Arrow keys move it; Shift plus Up or Down changes the end time.`}
                 onKeyDown={ev => onKey(ev, e)} style={{ top: px(s), height: ((en - s) / 60) * H - 2, ...pos }}>
-                <b>{e.title}</b><span className="evt">{`${e.start}–${e.end}`}</span><span className="rz" data-rz aria-hidden="true" /></div>;
+                <b><CatDot category={e.category} /> {e.title}</b><span className="evt">{`${e.start}–${e.end}`}</span><span className="rz" data-rz aria-hidden="true" /></div>;
             })]; })()}</div>)}
         </div>
       </div>
@@ -181,7 +180,7 @@ function ExtBlock({ e, lane }: { e: ExternalEvent; lane: { lane: number; of: num
   const s = Math.max(START, toMin(e.start)), en = Math.min(END, toMin(e.end));
   if (en <= START || s >= END) return null;
   const pos = lane.of > 1 ? { left: `calc(${(lane.lane / lane.of) * 100}% + 2px)`, right: 'auto', width: `calc(${100 / lane.of}% - 4px)` } : {};
-  return <div className={`ev ext ${e.overlaps ? 'conflict' : ''}`} style={{ top: px(s), height: ((en - s) / 60) * H - 2, ...pos }}
+  return <div className={`ev ext ${srcClass(e.source)} ${e.overlaps ? 'conflict' : ''}`} style={{ top: px(s), height: ((en - s) / 60) * H - 2, ...pos }}
     title={`${e.title} — ${e.source}, read-only`} aria-label={`${e.title}, ${e.start} to ${e.end}, ${e.source}, read-only${e.overlaps ? ', overlaps another commitment' : ''}`}>
     <b>{e.title}</b>{srcShort(e.source)} · read-only</div>;
 }

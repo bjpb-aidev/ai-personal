@@ -14,6 +14,7 @@ import { usePlanMe, useViewDate } from '../lib/viewdate.tsx';
 import { href, useRouter } from '../lib/router.tsx';
 import { store } from '../shell/Shell.tsx';
 import { DAYS, FULLDAY, FULLMON, addDays, isoWeek, iso, shortDate } from '../../shared/dates.ts';
+import { SourceLegend } from './external.tsx';
 
 // ---------- Categories: one colour each, used by the dots, the legend filters and Day details ----------
 export const CATS: [string, string][] = [
@@ -23,7 +24,7 @@ export const CATS: [string, string][] = [
 const CAT_LABEL = Object.fromEntries(CATS);
 export const Dot = ({ cat }: { cat: string }) => <span className={`cat-dot c-${cat}`} aria-hidden="true" />;
 
-interface GridItem { kind: string; cat: string; title: string; time?: string; end?: string; readOnly?: boolean }
+interface GridItem { kind: string; cat: string; title: string; time?: string; end?: string; readOnly?: boolean; src?: 'outlook' | 'google' | 'compass' }
 interface GridDay { items: GridItem[]; outcome: string | null; reviewed: boolean; ink: boolean; tasks: { done: number; total: number } }
 interface Summary {
   month: string; focus: string | null;
@@ -186,6 +187,7 @@ function MonthGrid({ month, today, selected, weekStartDay }: { month: string; to
       {CATS.filter(([c]) => present.has(c) || hidden.includes(c)).map(([c, l]) => <button key={c} type="button" className={`chip filter ${hidden.includes(c) ? 'off' : ''}`} aria-pressed={!hidden.includes(c)}
         onClick={() => setHidden(h => h.includes(c) ? h.filter(x => x !== c) : [...h, c])}><Dot cat={c} />{l}</button>)}
       {hidden.length > 0 && <button type="button" className="btn btn-ghost sm" onClick={() => setHidden([])}>Show all</button>}
+      <SourceLegend />
     </div>
     {q.isLoading ? <Skeleton /> : q.isError ? <ErrorState what="the month" retry={() => q.refetch()} /> : <>
     <div className="month-grid-wrap"><div className="month-grid" role="grid" aria-label={`${month} calendar. Arrow keys move between days; Enter opens Day details.`}>
@@ -204,7 +206,7 @@ function MonthGrid({ month, today, selected, weekStartDay }: { month: string; to
                 {g?.outcome && <span title={`Outcome: ${g.outcome}`}><Ic name="target" size="sm" /></span>}
                 {g?.reviewed && <span title="Reviewed"><Ic name="check" size="sm" /></span>}{g?.ink && <span title="Handwritten page"><Ic name="edit" size="sm" /></span>}</span>
             </button>
-            {shown.map((it, i) => <span key={i} className={`mg-item c-${it.cat} ${it.readOnly ? 'ro' : ''}`} title={`${it.kind}: ${it.time ? `${it.time}${it.end ? `–${it.end}` : ''} ` : ''}${it.title}`}>
+            {shown.map((it, i) => <span key={i} className={`mg-item c-${it.cat} src-${it.src ?? 'compass'} ${it.readOnly ? 'ro' : ''}`} title={`${it.kind}: ${it.time ? `${it.time}${it.end ? `–${it.end}` : ''} ` : ''}${it.title}`}>
               <Dot cat={it.cat} />{it.time && <span className="tnum mg-time">{it.time}</span>}<span className="mg-title">{it.title}</span></span>)}
             {more > 0 && <button type="button" className="mg-more" onClick={() => showDay(d)} tabIndex={-1}>+{more} more</button>}
           </div>;
@@ -223,7 +225,7 @@ function MonthAgenda({ month, days, today, visible }: { month: string; days: Rec
     {!list.length && <li className="meta">Nothing planned this month yet.</li>}
     {list.map(d => { const g = days[d]; const x = new Date(d + 'T00:00:00'); return <li key={d} className={d === today ? 'today' : ''}>
       <button type="button" className="ma-day" onClick={() => showDay(d)}><span className="ma-date"><strong>{x.getDate()}</strong> {DAYS[x.getDay()]}</span>
-        <span className="grow">{g.items.filter(visible).slice(0, 4).map((it, i) => <span key={i} className={`mg-item c-${it.cat}`}><Dot cat={it.cat} />{it.time && <span className="tnum mg-time">{it.time}</span>}<span className="mg-title">{it.title}</span></span>)}
+        <span className="grow">{g.items.filter(visible).slice(0, 4).map((it, i) => <span key={i} className={`mg-item c-${it.cat} src-${it.src ?? 'compass'}`}><Dot cat={it.cat} />{it.time && <span className="tnum mg-time">{it.time}</span>}<span className="mg-title">{it.title}</span></span>)}
           {g.items.filter(visible).length > 4 && <span className="meta">+{g.items.filter(visible).length - 4} more</span>}</span>
         {g.tasks.total > 0 && <span className="mg-tasks">{g.tasks.done}/{g.tasks.total}</span>}</button></li>; })}
   </ol>;
@@ -247,7 +249,7 @@ export function DayDetails({ date, onClose }: { date: string; onClose: () => voi
       <div className="eyebrow">Main outcome</div>
       <p className={g?.outcome ? 'dd-outcome' : 'meta'}>{g?.outcome ?? 'Not set'}{g?.reviewed ? ' · reviewed' : ''}</p>
       <div className="eyebrow">Agenda</div>
-      {timed.length ? <ul className="dd-agenda">{timed.map((it, i) => <li key={i} className={`c-${it.cat}`}>
+      {timed.length ? <ul className="dd-agenda">{timed.map((it, i) => <li key={i} className={`c-${it.cat} src-${it.src ?? 'compass'}`}>
         <span className="tnum dd-time">{it.time}{it.end ? ` – ${it.end}` : ''}</span><span className="dd-title">{it.title}</span>
         <span className="chip sm"><Dot cat={it.cat} />{CAT_LABEL[it.cat] ?? it.kind}</span></li>)}</ul>
         : <p className="meta">Nothing scheduled.</p>}
