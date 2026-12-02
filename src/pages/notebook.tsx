@@ -16,12 +16,14 @@ import { useRouter } from '../lib/router.tsx';
 import { SketchBox, SKETCH_DEFAULT } from './ink.tsx';
 import type { Paper, Stroke } from './ink.tsx';
 
-interface PageSummary { id: string; tabId: string; title: string; name: string; preview: string; sketches: number; paper: Paper; updatedAt: string }
+interface PageSummary { id: string; tabId: string; title: string; name: string; preview: string; sketches: number; images: number; paper: Paper; updatedAt: string }
 interface Tab { id: string; title: string; color: string; pages: PageSummary[] }
-type Block = { type: 'text'; text: string } | { type: 'sketch'; id: string; height: number; strokes: Stroke[] };
+type ImageWidth = 25 | 50 | 75 | 100;
+type Block = { type: 'text'; text: string } | { type: 'sketch'; id: string; height: number; strokes: Stroke[] }
+  | { type: 'image'; id: string; imageId: string; width: ImageWidth; alt: string };
 interface PageFull extends PageSummary { body: string; blocks: Block[] }
 interface Notebook { tabs: Tab[]; colors: string[]; deletedCount: number }
-interface DeletedPage { id: string; name: string; sketches: number; deletedAt: string; from: string; goesOn: string }
+interface DeletedPage { id: string; name: string; deletedAt: string; from: string; goesOn: string }
 /** A block in the editor: text blocks get a key of their own so React keeps each one's textarea. */
 type EditBlock = Block & { key: string };
 
@@ -60,6 +62,79 @@ function tidy(bs: EditBlock[]): EditBlock[] {
 }
 const toEdit = (bs: Block[]): EditBlock[] => tidy(bs.map(b => ({ ...b, key: b.type === 'sketch' ? b.id : key() })));
 const toSave = (bs: EditBlock[]): Block[] => bs.map(({ key: _k, ...b }) => b as Block);
+/** "2 drawings · 1 image", for pages with no text to preview. */
+const extras = (p: { sketches: number; images: number }) => [p.sketches ? `${p.sketches} drawing${p.sketches === 1 ? '' : 's'}` : '',
+  p.images ? `${p.images} image${p.images === 1 ? '' : 's'}` : ''].filter(Boolean).join(' · ');
+
+// ---------- Images in pages (owner request, 2 Dec 2026) ----------
+const IMAGE_TYPES: string[] = ['image/png', 'image/jpeg', 'image/gif', 'image/webp'];
+const IMAGE_SIZES: [ImageWidth, string][] = [[25, 'Small'], [50, 'Medium'], [75, 'Large'], [100, 'Full width']];
+const MAX_SIDE = 2400;
+/**
+ * Large photos are scaled to at most 2400 pixels on their longer side and saved as WebP, which keeps them sharp on the page
+ * and small in the planner. Small pictures and GIFs (which may move) are kept as they are.
+ */
+async function shrink(file: File): Promise<Blob> {
+  if (file.type === 'image/gif' || file.size <= 1.5 * 1024 * 1024) return file;
+  try {
+    const bmp = await createImageBitmap(file);
+    const s = Math.min(1, MAX_SIDE / Math.max(bmp.width, bmp.height));
+    const c = document.createElement('canvas');
+    c.width = Math.round(bmp.width * s); c.height = Math.round(bmp.height * s);
+    c.getContext('2d')!.drawImage(bmp, 0, 0, c.width, c.height);
+    bmp.close();
+    const out = await new Promise<Blob | null>(r => c.toBlob(r, 'image/webp', 0.86));
+    return out && out.size < file.size ? out : file;
+  } catch { return file; }
+}
+async function uploadImage(pageId: string, data: Blob, name: string): Promise<{ id: string }> {
+  let res: Response;
+  try {
+    res = await fetch(`/api/notebook/pages/${encodeURIComponent(pageId)}/images?name=${encodeURIComponent(name)}`,
+      { method: 'POST', headers: { 'Content-Type': data.type || 'application/octet-stream' }, body: data });
+  } catch { throw new ApiError(0, 'The planner didn’t respond. Try adding the picture again.'); }
+  const out = await res.json().catch(() => ({}));
+  if (!res.ok) throw new ApiError(res.status, out.message || 'Couldn’t add the picture.', out.errors || {});
+  return out;
+}
+
+/**
+ * A picture between the lines of a page. Select it for its size, Open full size and Remove image. Its outer height is a
+ * whole number of the page's lines, so the text below stays on the ruling.
+ */
+function ImageBox({ src, alt, width, active, onActivate, onWidth, onRemove }: {
+  src: string; alt: string; width: ImageWidth; active: boolean; onActivate: () => void; onWidth: (w: ImageWidth) => void; onRemove: () => void;
+}) {
+  const box = useRef<HTMLDivElement>(null);
+  const img = useRef<HTMLImageElement>(null);
+  const [failed, setFailed] = useState(false);
+  const [natural, setNatural] = useState<number | null>(null);
+  useLayoutEffect(() => {
+    const fit = () => {
+      const b = box.current, i = img.current; if (!b) return;
+      const line = parseFloat(getComputedStyle(b).getPropertyValue('--line')) || 30;
+      const h = (i && !failed ? i.getBoundingClientRect().height : line * 2) + 12;
+      b.style.height = `${Math.max(1, Math.ceil(h / line)) * line}px`;
+    };
+    fit();
+    const ro = new ResizeObserver(fit);
+    if (img.current) ro.observe(img.current);
+    if (box.current) ro.observe(box.current);
+    return () => ro.disconnect();
+  }, [width, failed, natural]);
+  return <div ref={box} className={`nb-image ${active ? 'active' : ''}`} role="group" aria-label={`Image: ${alt || 'picture'}`} tabIndex={0}
+    onFocus={onActivate} onClick={onActivate} onKeyDown={e => { if ((e.key === 'Delete' || e.key === 'Backspace') && e.target === e.currentTarget) { e.preventDefault(); onRemove(); } }}>
+    {failed ? <p className="meta nb-image-missing"><Ic name="alert" size="sm" /> This picture couldn’t be shown.</p>
+      : <img ref={img} src={src} alt={alt} draggable={false} style={{ width: `${width}%`, maxWidth: natural ? `${natural}px` : undefined }}
+        onLoad={e => setNatural(e.currentTarget.naturalWidth)} onError={() => setFailed(true)} />}
+    {active && <div className="sketch-tools" role="toolbar" aria-label="Image">
+      <span className="tabs-filter" role="group" aria-label="Image size">{IMAGE_SIZES.map(([w, n]) =>
+        <button key={w} type="button" aria-pressed={width === w} onClick={() => onWidth(w)}>{n}</button>)}</span>
+      <a className="btn btn-ghost sm" href={src} target="_blank" rel="noreferrer">Open full size</a>
+      <button type="button" className="btn btn-ghost sm" onClick={onRemove}><Ic name="x" size="sm" /> Remove image</button>
+    </div>}
+  </div>;
+}
 
 /** Text typed on the blank page before its page existed, handed to the new page's editor so no keystroke is lost. */
 const carried: { id: string | null; body: string } = { id: null, body: '' };
@@ -121,9 +196,9 @@ export function NotebookPage() {
           {q && <p className="meta" role="status">{total ? `${total === 1 ? '1 page contains' : `${total} pages contain`} “${q}”${tab.pages.length < total ? ', some under other tabs' : ''}.` : `No pages contain “${q}”.`}</p>}
           {tab.pages.length ? <ul className="nb-list">{tab.pages.map(p => <li key={p.id}>
             <button type="button" aria-current={p.id === page?.id ? 'page' : undefined} onClick={() => setParams({ tab: tab.id, page: p.id })}>
-              <Ic name={p.sketches ? 'edit' : 'list'} size="sm" />
+              <Ic name={p.images ? 'layers' : p.sketches ? 'edit' : 'list'} size="sm" />
               <span className="grow"><span className="nb-row1"><span className="nb-title">{p.name}</span><time className="nb-when" dateTime={p.updatedAt}>{when(p.updatedAt)}</time></span>
-                {(p.preview || p.sketches > 0) && <span className="nb-preview">{p.preview || (p.sketches === 1 ? '1 drawing' : `${p.sketches} drawings`)}</span>}</span></button></li>)}</ul>
+                {(p.preview || extras(p)) && <span className="nb-preview">{p.preview || extras(p)}</span>}</span></button></li>)}</ul>
             : !q && <p className="meta">No pages in this tab yet.</p>}
           <button type="button" className="btn btn-ghost sm nb-bin" onClick={() => setShowDeleted(true)}>
             <Ic name="refresh" size="sm" /> Recently deleted{deletedCount ? ` (${deletedCount})` : ''}</button>
@@ -226,41 +301,69 @@ function PageEditorInner({ page, tabs, focus, onFocused }: { page: PageFull; tab
   }, [blocks]);
 
   /** Change the page and save it shortly afterwards. */
+  // The newest blocks, for changes that finish later (an image upload) or arrive together.
+  const latest = useRef(blocks);
   const change = (next: EditBlock[]) => {
+    latest.current = next;
     setBlocks(next); setStatus('unsaved'); pending.current = next;
     window.clearTimeout(timer.current); timer.current = window.setTimeout(flush, 800);
   };
-  const setText = (k: string, text: string) => change(blocks.map(b => (b.key === k ? { ...b, text } as EditBlock : b)));
-  const setSketch = (k: string, strokes: Stroke[], height: number) => change(blocks.map(b => (b.key === k ? { ...b, strokes, height } as EditBlock : b)));
+  const update = (k: string, values: Partial<EditBlock>) => change(latest.current.map(b => (b.key === k ? { ...b, ...values } as EditBlock : b)));
 
-  /** Insert a sketch box under the line the cursor is on (or at the end of the page) and select it. */
-  function insertDrawing() {
-    const at = caret.current && blocks.find(b => b.key === caret.current!.key && b.type === 'text') ? caret.current : null;
-    const i = at ? blocks.findIndex(b => b.key === at.key) : blocks.length - 1;
-    const tb = blocks[i] as EditBlock & { type: 'text' };
-    const pos = at ? at.pos : tb.text.length;
+  /** Insert blocks under the line the cursor is on (or at the end of the page); typing carries on below them. */
+  function insertBlocks(added: EditBlock[]) {
+    const bs = latest.current;
+    const at = caret.current && bs.find(b => b.key === caret.current!.key && b.type === 'text') ? caret.current : null;
+    const i = at ? bs.findIndex(b => b.key === at.key) : bs.length - 1;
+    const tb = bs[i] as EditBlock & { type: 'text' };
+    const pos = at ? Math.min(at.pos, tb.text.length) : tb.text.length;
     const eol = tb.text.indexOf('\n', pos);
     const before = eol < 0 ? tb.text : tb.text.slice(0, eol);
     const after = eol < 0 ? '' : tb.text.slice(eol + 1);
-    const id = newSketchId();
     const afterKey = key();
-    change([...blocks.slice(0, i), { ...tb, text: before }, { type: 'sketch', id, key: id, height: SKETCH_DEFAULT, strokes: [] },
-      { type: 'text', text: after, key: afterKey }, ...blocks.slice(i + 1)]);
-    setActive(id);
+    change([...bs.slice(0, i), { ...tb, text: before }, ...added, { type: 'text', text: after, key: afterKey }, ...bs.slice(i + 1)]);
     caret.current = { key: afterKey, pos: 0 };
   }
-  /** Remove a sketch box; the text around it joins up again. Undo puts it back. */
-  function removeDrawing(k: string) {
-    const prev = blocks;
-    const i = blocks.findIndex(b => b.key === k);
-    const above = blocks[i - 1];
-    const next = tidy(blocks.filter(b => b.key !== k));
-    change(next);
+  function insertDrawing() {
+    const id = newSketchId();
+    insertBlocks([{ type: 'sketch', id, key: id, height: SKETCH_DEFAULT, strokes: [] }]);
+    setActive(id);
+  }
+  /** Remove a drawing or image; the text around it joins up again. Undo puts it back. */
+  function removeBlock(k: string) {
+    const prev = latest.current;
+    const i = prev.findIndex(b => b.key === k);
+    const gone = prev[i], above = prev[i - 1];
+    change(tidy(prev.filter(b => b.key !== k)));
     setActive(null);
     if (above?.type === 'text') focusNext.current = { key: above.key, pos: above.text.length };
-    const had = (blocks[i] as { strokes: Stroke[] }).strokes.length;
-    toast(had ? 'Drawing removed.' : 'Empty drawing removed.', 'success', had ? { label: 'Undo', run: () => change(prev) } : undefined);
+    const undo = { label: 'Undo', run: () => change(prev) };
+    if (gone.type === 'image') toast('Image removed.', 'success', undo);
+    else if (gone.type === 'sketch') toast(gone.strokes.length ? 'Drawing removed.' : 'Empty drawing removed.', 'success', gone.strokes.length ? undo : undefined);
   }
+
+  // ---- Images: Insert image, paste, or drop a picture onto the page ----
+  const picker = useRef<HTMLInputElement>(null);
+  const [adding, setAdding] = useState(0);
+  const [dropping, setDropping] = useState(false);
+  async function addImages(files: File[]) {
+    const pictures = files.filter(f => IMAGE_TYPES.includes(f.type));
+    if (files.length && !pictures.length) { toast('Only pictures can be added: PNG, JPEG, GIF or WebP.', 'error'); return; }
+    if (!pictures.length) return;
+    setAdding(n => n + pictures.length);
+    const added: EditBlock[] = [];
+    for (const file of pictures) {
+      try {
+        const name = /^image\.\w+$/i.test(file.name) ? 'Pasted image' : file.name || 'Image';
+        const img = await uploadImage(page.id, await shrink(file), name);
+        const id = newSketchId();
+        added.push({ type: 'image', id, key: id, imageId: img.id, width: 100, alt: name.replace(/\.\w+$/, '') });
+      } catch (e) { toast(e instanceof ApiError ? Object.values(e.errors)[0] ?? e.message : `Couldn’t add ${file.name || 'the picture'}.`, 'error'); }
+      finally { setAdding(n => n - 1); }
+    }
+    if (added.length) { insertBlocks(added); setActive(null); }
+  }
+  const hasFiles = (e: React.DragEvent) => [...e.dataTransfer.types].includes('Files');
 
   const saveTitle = () => { const t = title.trim(); if (t !== page.title) patch({ title: t }).catch(() => {}); setTitle(t); };
   const changePaper = (p: Paper) => { setPaper(p); patch({ paper: p }).catch(() => {}); };
@@ -295,19 +398,30 @@ function PageEditorInner({ page, tabs, focus, onFocused }: { page: PageFull; tab
         <span className="meta" aria-live="polite">{status === 'saved' ? 'Saved' : status === 'saving' ? 'Saving…' : status === 'error' ? 'Not saved' : 'Unsaved changes'}</span>
         <button type="button" className="btn btn-outline sm" onMouseDown={e => e.preventDefault()} onClick={insertDrawing}
           title="Add a drawing under the line the cursor is on"><Ic name="edit" size="sm" /> Insert drawing</button>
+        <button type="button" className="btn btn-outline sm" onMouseDown={e => e.preventDefault()} onClick={() => picker.current?.click()} disabled={adding > 0}
+          title="Add pictures under the line the cursor is on. You can also paste a picture or drop one onto the page."><Ic name="plus" size="sm" /> {adding ? 'Adding image…' : 'Insert image'}</button>
+        <input ref={picker} type="file" accept={IMAGE_TYPES.join(',')} multiple hidden aria-hidden="true" tabIndex={-1}
+          onChange={e => { const fs = [...(e.target.files ?? [])]; e.target.value = ''; void addImages(fs); }} />
         <button className="more-btn" onClick={() => setOptions(true)} aria-label={`Page options for ${name}`} aria-haspopup="dialog">⋯</button>
       </span>
     </div>
-    <div className={`nb-paper paper-${paper.toLowerCase()}`}>
+    <div className={`nb-paper paper-${paper.toLowerCase()} ${dropping ? 'dropping' : ''}`}
+      onDragOver={e => { if (hasFiles(e)) { e.preventDefault(); e.dataTransfer.dropEffect = 'copy'; setDropping(true); } }}
+      onDragLeave={e => { if (!e.currentTarget.contains(e.relatedTarget as Node)) setDropping(false); }}
+      onDrop={e => { if (!hasFiles(e)) return; e.preventDefault(); setDropping(false); void addImages([...e.dataTransfer.files]); }}
+      onPaste={e => { const fs = [...e.clipboardData.files].filter(f => IMAGE_TYPES.includes(f.type)); if (fs.length) { e.preventDefault(); void addImages(fs); } }}>
       <div className="nb-flow">{blocks.map((b, i) => b.type === 'text'
         ? <LineText key={b.key} value={b.text} label={i === 0 ? 'Page text' : 'Page text, continued'} placeholder={empty ? 'Start typing. The first line names the page.' : undefined}
           area={el => { if (el) areas.current.set(b.key, el); else areas.current.delete(b.key); }}
-          onChange={v => setText(b.key, v)} onCaret={pos => { caret.current = { key: b.key, pos }; }} onFocus={() => setActive(null)} />
-        : <SketchBox key={b.key} strokes={b.strokes} height={b.height} label={`Drawing ${++drawingNo}`} active={active === b.key}
-          onActivate={() => setActive(b.key)} onChange={(s, h) => setSketch(b.key, s, h)} onRemove={() => removeDrawing(b.key)} />)}
+          onChange={v => update(b.key, { text: v })} onCaret={pos => { caret.current = { key: b.key, pos }; }} onFocus={() => setActive(null)} />
+        : b.type === 'sketch'
+        ? <SketchBox key={b.key} strokes={b.strokes} height={b.height} label={`Drawing ${++drawingNo}`} active={active === b.key}
+          onActivate={() => setActive(b.key)} onChange={(s, h) => update(b.key, { strokes: s, height: h })} onRemove={() => removeBlock(b.key)} />
+        : <ImageBox key={b.key} src={`/api/notebook/images/${b.imageId}`} alt={b.alt} width={b.width} active={active === b.key}
+          onActivate={() => setActive(b.key)} onWidth={w => update(b.key, { width: w })} onRemove={() => removeBlock(b.key)} />)}
       </div>
     </div>
-    <p className="meta" style={{ padding: '8px 4px' }}>Last saved {ago(page.updatedAt)}. Insert drawing adds a sketch box under the line you’re on; draw with a pen, finger or mouse.</p>
+    <p className="meta" style={{ padding: '8px 4px' }}>Last saved {ago(page.updatedAt)}. Insert drawing or Insert image adds it under the line you’re on. You can also paste a picture, or drop one onto the page.</p>
     {options && <Modal title="Page options" onClose={() => setOptions(false)} footer={<button className="btn btn-ghost" onClick={() => setOptions(false)}>Close</button>}>
       <p className="muted">{name}</p>
       <fieldset className="field"><legend>Paper</legend><div className="nb-paper-picks">{PAPERS.map(p =>

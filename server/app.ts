@@ -181,6 +181,15 @@ export function createApp(db: Db, provider: MentorProvider, opts: { fetcher?: Fe
   r.patch('/notebook/pages/:id', handle(req => nb.updatePage(db, p(req.params.id), req.body)));
   r.delete('/notebook/pages/:id', handle(req => nb.deletePage(db, p(req.params.id))));
   // Recently deleted: restore within 30 days, or delete for good.
+  // Images in pages: the picture's bytes are the request body; its real type is read from its content, not the header.
+  r.post('/notebook/pages/:id/images', express.raw({ type: () => true, limit: nb.MAX_IMAGE_BYTES + 1024 }),
+    handle(req => nb.addImage(db, p(req.params.id), req.body, req.query.name)));
+  r.get('/notebook/images/:id', handle((req, res) => {
+    const img = nb.readImage(db, p(req.params.id));
+    res.set({ 'Content-Type': img.mime, 'X-Content-Type-Options': 'nosniff', 'Cache-Control': 'private, max-age=31536000, immutable',
+      'Content-Disposition': `inline; filename*=UTF-8''${encodeURIComponent(img.name)}`, 'Content-Security-Policy': "default-src 'none'" });
+    res.send(Buffer.from(img.data));
+  }));
   r.get('/notebook/deleted', handle(() => nb.listDeleted(db)));
   r.post('/notebook/deleted/:id/restore', handle(req => nb.restorePage(db, p(req.params.id))));
   r.delete('/notebook/deleted/:id', handle(req => nb.erasePage(db, p(req.params.id))));

@@ -167,6 +167,91 @@ describe('Sketches between lines', () => {
   });
 });
 
+describe('Images in pages', () => {
+  const PNG = Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), Buffer.alloc(64, 7)]);
+  const JPEG = Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xe0]), Buffer.alloc(32, 1)]);
+  const upload = (page: string, data: Buffer, type = 'image/png', name = 'garden.png') =>
+    request(app).post(`/api/notebook/pages/${page}/images?name=${encodeURIComponent(name)}`).set('Content-Type', type).send(data);
+  const image = (imageId: string, id = 'i1', width = 100) => ({ type: 'image', id, imageId, width, alt: 'Garden' });
+  const blocksOf = (page: string, blocks: object[]) => request(app).patch(`/api/notebook/pages/${page}`).send({ blocks });
+  const count = () => Number(db.get<{ n: number }>('SELECT COUNT(*) AS n FROM notebook_image')!.n);
+
+  it('adds a picture to a page and shows it back exactly, typed by its content', async () => {
+    const page = (await post('/api/notebook/pages')).body.id;
+    const res = await upload(page, PNG, 'application/octet-stream');
+    expect(res.body).toMatchObject({ name: 'garden.png', mime: 'image/png', bytes: PNG.length });
+    const shown = await request(app).get(`/api/notebook/images/${res.body.id}`).buffer(true).parse((r, cb) => { const cs: Buffer[] = []; r.on('data', (c: Buffer) => cs.push(c)); r.on('end', () => cb(null, Buffer.concat(cs))); });
+    expect(shown.status).toBe(200);
+    expect(shown.headers['content-type']).toBe('image/png');
+    expect(shown.headers['x-content-type-options']).toBe('nosniff');
+    expect(Buffer.compare(shown.body, PNG)).toBe(0);
+    expect((await upload(page, JPEG, 'image/png', 'photo.jpg')).body.mime).toBe('image/jpeg');
+    expect(trail()).toContain('Image “garden.png” added to page “Untitled page”');
+  });
+  it('places pictures between lines, sized 25, 50, 75 or 100% of the line, and counts them in the list', async () => {
+    const page = (await post('/api/notebook/pages')).body.id;
+    const img = (await upload(page, PNG)).body.id;
+    const blocks = [{ type: 'text', text: 'Garden plan' }, image(img, 'i1', 50), { type: 'text', text: 'Beds by the fence' }];
+    expect((await blocksOf(page, blocks)).status).toBe(200);
+    expect((await get(`/api/notebook/pages/${page}`)).blocks).toEqual(blocks);
+    expect((await get()).tabs[0].pages[0]).toMatchObject({ name: 'Garden plan', images: 1, sketches: 0 });
+    expect((await blocksOf(page, [image(img, 'i1', 60)])).body.errors.blocks).toBe('The page could not be read.');
+    expect((await request(app).patch(`/api/notebook/pages/${page}`).send({ body: 'text only' })).body.errors.body).toMatch(/drawings or images/);
+  });
+  it('refuses files that aren’t pictures, pictures over 10 MB, and pictures from another page', async () => {
+    const page = (await post('/api/notebook/pages')).body.id;
+    const svg = Buffer.from('<svg xmlns="http://www.w3.org/2000/svg"><script>alert(1)</script></svg>');
+    expect((await upload(page, svg, 'image/svg+xml', 'x.svg')).body.errors.image).toMatch(/isn’t a picture/);
+    expect((await upload(page, Buffer.from('<html>hi</html>'), 'image/png')).body.errors.image).toMatch(/isn’t a picture/);
+    const big = Buffer.concat([PNG, Buffer.alloc(10 * 1024 * 1024 + 2048)]);
+    const tooBig = await upload(page, big);
+    expect(tooBig.status).toBe(413);
+    expect(tooBig.body.message).toMatch(/10 MB/);
+    expect((await upload('nope', PNG)).status).toBe(404);
+    const other = (await post('/api/notebook/pages')).body.id;
+    const theirs = (await upload(other, PNG)).body.id;
+    expect((await blocksOf(page, [image(theirs)])).body.errors.blocks).toMatch(/couldn’t be found/);
+    expect((await blocksOf(page, [image('missing')])).body.errors.blocks).toMatch(/couldn’t be found/);
+    expect(count()).toBe(1);
+  });
+  it('keeps pictures while their page is in Recently deleted, and deletes them with it', async () => {
+    const page = (await post('/api/notebook/pages')).body.id;
+    const img = (await upload(page, PNG)).body.id;
+    await blocksOf(page, [image(img)]);
+    await request(app).delete(`/api/notebook/pages/${page}`);
+    expect((await upload(page, PNG)).status).toBe(404);
+    expect((await request(app).get(`/api/notebook/images/${img}`)).status).toBe(200);
+    await request(app).delete(`/api/notebook/deleted/${page}`);
+    expect(count()).toBe(0);
+    expect((await request(app).get(`/api/notebook/images/${img}`)).status).toBe(404);
+  });
+  it('clears pictures taken off a page after a day, so Undo still has them meanwhile', async () => {
+    db.now = () => new Date('2026-12-01T09:00:00Z');
+    const page = (await post('/api/notebook/pages')).body.id;
+    const kept = (await upload(page, PNG)).body.id;
+    const removed = (await upload(page, PNG)).body.id;
+    await blocksOf(page, [image(kept, 'a'), image(removed, 'b')]);
+    await blocksOf(page, [image(kept, 'a')]); // removed from the page
+    db.now = () => new Date('2026-12-01T20:00:00Z');
+    purgeDeleted(db);
+    expect(count()).toBe(2);
+    db.now = () => new Date('2026-12-02T10:00:00Z');
+    purgeDeleted(db);
+    expect(db.all<{ id: string }>('SELECT id FROM notebook_image').map(r => r.id)).toEqual([kept]);
+    expect(trail()).toContain('1 image removed from pages deleted for good');
+  });
+  it('deletes the pictures of pages that reach 30 days in Recently deleted', async () => {
+    db.now = () => new Date('2026-11-01T09:00:00Z');
+    const page = (await post('/api/notebook/pages')).body.id;
+    const img = (await upload(page, PNG)).body.id;
+    await blocksOf(page, [image(img)]);
+    await request(app).delete(`/api/notebook/pages/${page}`);
+    db.now = () => new Date('2026-12-02T09:00:00Z');
+    purgeDeleted(db);
+    expect(count()).toBe(0);
+  });
+});
+
 describe('Recently deleted', () => {
   it('deleting a page puts it in Recently deleted, out of the list, search and editing, until restored', async () => {
     const id = (await post('/api/notebook/pages')).body.id;
@@ -220,8 +305,9 @@ describe('Upgrading an existing notebook', () => {
     const dir = mkdtempSync(join(tmpdir(), 'compass-'));
     const file = join(dir, 'old.db');
     const raw = new DatabaseSync(file);
-    MIGRATIONS.slice(0, -1).forEach(m => raw.exec(m));
-    raw.exec(`PRAGMA user_version = ${MIGRATIONS.length - 1}`);
+    const before = MIGRATIONS.findIndex(m => m.includes('ADD COLUMN blocks'));
+    MIGRATIONS.slice(0, before).forEach(m => raw.exec(m));
+    raw.exec(`PRAGMA user_version = ${before}`);
     const at = '2026-11-01T09:00:00.000Z', audit = `'${at}', 'User', '${at}', 'User'`;
     const ink = JSON.stringify([{ color: '#A8261D', width: 2, points: [[5, 5, 0.5]] }]);
     raw.exec(`INSERT INTO notebook_tab VALUES ('t1', 'Ideas', '#1E4D45', 1, ${audit});

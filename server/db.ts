@@ -266,6 +266,14 @@ export const MIGRATIONS: string[] = [
       json_object('type', 'text', 'text', ''))
     ELSE json_array(json_object('type', 'text', 'text', body)) END;
   UPDATE notebook_page SET kind = 'Typed', strokes = '[]';
+  `,
+  // ---- Images in pages (owner request, 2 Dec 2026): pictures attached to a notebook page, shown between its lines ----
+  `
+  -- The picture itself is kept in the planner database, so it is backed up, moved and retained with the page it belongs to.
+  -- A page's blocks refer to an image by id: {"type":"image","id":...,"imageId":...,"width":25|50|75|100,"alt":...}.
+  CREATE TABLE notebook_image (id TEXT PRIMARY KEY, page_id TEXT NOT NULL REFERENCES notebook_page(id), name TEXT NOT NULL,
+    mime TEXT NOT NULL CHECK (mime IN ('image/png','image/jpeg','image/gif','image/webp')), bytes INTEGER NOT NULL, data BLOB NOT NULL, ${AUDIT_COLS});
+  CREATE INDEX notebook_image_page ON notebook_image(page_id);
   `
 ];
 
