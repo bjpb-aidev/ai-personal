@@ -65,11 +65,19 @@ describe('Notebook tabs', () => {
     await post(`/api/notebook/deleted/${page}/restore`);
     expect((await get()).tabs[0].pages.map((p: T['pages'][number]) => p.id)).toEqual([page]);
   });
-  it('keeps at least one tab', async () => {
+  it('deleting the only tab puts its pages in Recently deleted and leaves a new empty tab', async () => {
     const only = (await get()).tabs[0].id;
+    await request(app).put(`/api/notebook/tabs/${only}`).send({ title: 'Work', color: RED });
+    const page = (await post(`/api/notebook/tabs/${only}/pages`, { title: 'Agenda' })).body.id;
+    expect((await request(app).delete(`/api/notebook/tabs/${only}?moveTo=${only}`)).body.errors.moveTo).toMatch(/only tab/);
     const res = await request(app).delete(`/api/notebook/tabs/${only}`);
-    expect(res.status).toBe(409);
-    expect(res.body.message).toMatch(/at least one tab/);
+    expect(res.body).toMatchObject({ movedTo: null, pages: 1 });
+    const nb = await get();
+    expect(nb.tabs.map((t: T) => [t.id, t.title, t.pages.length])).toEqual([[res.body.newTab, 'Notes', 0]]);
+    expect((await get('/api/notebook/deleted'))[0]).toMatchObject({ id: page, from: 'Work' });
+    expect(trail()).toContain('Tab “Work” deleted; 1 page put in Recently deleted; new empty tab “Notes” added');
+    await post(`/api/notebook/deleted/${page}/restore`);
+    expect((await get()).tabs[0].pages.map((p: T['pages'][number]) => p.id)).toEqual([page]);
   });
 });
 

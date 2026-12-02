@@ -146,13 +146,14 @@ export function NotebookPage() {
   useEffect(() => { const t = window.setTimeout(() => setQ(filter.trim()), 250); return () => window.clearTimeout(t); }, [filter]);
   const nb = useNotebook(q);
   const qc = useQueryClient(); const { toast } = useToast();
-  const [tabDialog, setTabDialog] = useState<Tab | 'new' | null>(null);
+  const [tabDialog, setTabDialog] = useState<{ tab: Tab | null; del?: boolean } | null>(null);
+  const [tabMenu, setTabMenu] = useState<{ tab: Tab; x: number; y: number } | null>(null);
   const [showDeleted, setShowDeleted] = useState(false);
   const [focusId, setFocusId] = useState<string | null>(null);
   const [creating, setCreating] = useState(false);
 
   const head = <PageHeader eyebrow="Workspace" title="Notebook" sub="Notes that don’t belong to a day. Type or draw, and keep them under coloured tabs."
-    actions={<button className="btn btn-outline" onClick={() => setTabDialog('new')}><Ic name="plus" size="sm" /> Add tab</button>} />;
+    actions={<button className="btn btn-outline" onClick={() => setTabDialog({ tab: null })}><Ic name="plus" size="sm" /> Add tab</button>} />;
   if (nb.isLoading) return <>{head}<Skeleton /></>;
   if (nb.isError || !nb.data) return <>{head}<ErrorState what="your notebook" retry={() => nb.refetch()} /></>;
   const { tabs, colors, deletedCount } = nb.data;
@@ -178,13 +179,24 @@ export function NotebookPage() {
     <div className="notebook">
       <nav className="nb-tabs" aria-label="Notebook tabs">{tabs.map(t =>
         <button key={t.id} type="button" className="nb-tab" style={{ ['--tab' as string]: t.color }} aria-current={t.id === tab.id ? 'page' : undefined}
-          onClick={() => setParams({ tab: t.id, page: null })}>{t.title}<span className="nb-count" aria-label={`${t.pages.length} ${q ? 'matching ' : ''}pages`}>{t.pages.length}</span></button>)}
-        <button type="button" className="nb-tab nb-add" onClick={() => setTabDialog('new')} aria-label="Add tab"><Ic name="plus" size="sm" /></button>
+          onClick={() => setParams({ tab: t.id, page: null })}
+          onKeyDown={e => { if (e.key === 'Delete') { e.preventDefault(); setTabDialog({ tab: t, del: true }); } }}
+          onContextMenu={e => {
+            e.preventDefault();
+            // From the keyboard (Menu key, Shift+F10) there's no pointer position: open under the tab.
+            const r = e.currentTarget.getBoundingClientRect();
+            setTabMenu({ tab: t, x: e.clientX || r.left, y: e.clientY || r.bottom });
+          }}
+          title="Right-click for tab options">{t.title}<span className="nb-count" aria-label={`${t.pages.length} ${q ? 'matching ' : ''}pages`}>{t.pages.length}</span></button>)}
+        <button type="button" className="nb-tab nb-add" onClick={() => setTabDialog({ tab: null })} aria-label="Add tab"><Ic name="plus" size="sm" /></button>
       </nav>
       <div className="nb-book" style={{ ['--tab' as string]: tab.color }}>
         <aside className="nb-pages" aria-label={`Pages in ${tab.title}`}>
           <div className="nb-pages-h"><strong>{tab.title}</strong>
-            <button className="icon-btn" onClick={() => setTabDialog(tab)} aria-label={`Tab settings for ${tab.title}`}><Ic name="edit" size="sm" /></button></div>
+            <span className="nb-tab-acts">
+              <button className="icon-btn" onClick={() => setTabDialog({ tab })} aria-label={`Tab settings for ${tab.title}`} title="Rename, recolour or move tab"><Ic name="edit" size="sm" /></button>
+              <button className="icon-btn" onClick={() => setTabDialog({ tab, del: true })} aria-label={`Delete tab ${tab.title}`} title="Delete tab"><Ic name="trash" size="sm" /></button>
+            </span></div>
           <div className="nb-new">
             <button className="btn btn-primary sm" onClick={() => newPage()} disabled={creating}><Ic name="plus" size="sm" /> New page</button>
           </div>
@@ -209,7 +221,10 @@ export function NotebookPage() {
           : <BlankPage start={body => newPage(body)} />}</div>
       </div>
     </div>
-    {tabDialog && <TabDialog tab={tabDialog === 'new' ? null : tabDialog} tabs={tabs} colors={colors}
+    {tabMenu && <TabMenu {...tabMenu} onClose={() => setTabMenu(null)}
+      onSettings={() => { setTabMenu(null); setTabDialog({ tab: tabMenu.tab }); }}
+      onDelete={() => { setTabMenu(null); setTabDialog({ tab: tabMenu.tab, del: true }); }} />}
+    {tabDialog && <TabDialog key={(tabDialog.tab?.id ?? 'new') + (tabDialog.del ? '-del' : '')} tab={tabDialog.tab} startDelete={tabDialog.del} tabs={tabs} colors={colors}
       onClose={() => setTabDialog(null)} onSaved={id => setParams({ tab: id, page: null })} onDeleted={to => setParams({ tab: to, page: null })} />}
     {showDeleted && <RecentlyDeleted onClose={() => setShowDeleted(false)} onRestored={(tabId, id) => setParams({ tab: tabId, page: id })} />}
   </>;
@@ -463,14 +478,41 @@ function RecentlyDeleted({ onClose, onRestored }: { onClose: () => void; onResto
 }
 
 // ---------- Tab settings ----------
-function TabDialog({ tab, tabs, colors, onClose, onSaved, onDeleted }: {
-  tab: Tab | null; tabs: Tab[]; colors: string[]; onClose: () => void; onSaved: (id: string) => void; onDeleted: (tabId: string) => void;
+/** Right-click menu on a tab. Closes on Escape, a click elsewhere, or a choice. */
+function TabMenu({ tab, x, y, onClose, onSettings, onDelete }: { tab: Tab; x: number; y: number; onClose: () => void; onSettings: () => void; onDelete: () => void }) {
+  const ref = useRef<HTMLDivElement>(null);
+  const close = useRef(onClose); close.current = onClose;
+  useEffect(() => {
+    const opener = document.activeElement as HTMLElement | null;
+    ref.current?.querySelector<HTMLButtonElement>('button')?.focus();
+    const away = (e: Event) => { if (!ref.current?.contains(e.target as Node)) close.current(); };
+    const key = (e: KeyboardEvent) => { if (e.key === 'Escape') { close.current(); opener?.focus(); } };
+    const shut = () => close.current();
+    document.addEventListener('pointerdown', away); document.addEventListener('keydown', key); window.addEventListener('resize', shut);
+    return () => { document.removeEventListener('pointerdown', away); document.removeEventListener('keydown', key); window.removeEventListener('resize', shut); };
+  }, []);
+  function arrows(e: React.KeyboardEvent) {
+    if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return;
+    e.preventDefault();
+    const items = [...ref.current!.querySelectorAll<HTMLButtonElement>('button')];
+    const i = items.indexOf(document.activeElement as HTMLButtonElement);
+    items[(i + (e.key === 'ArrowDown' ? 1 : items.length - 1)) % items.length].focus();
+  }
+  return <div ref={ref} className="nb-tab-menu" role="menu" aria-label={`Options for tab ${tab.title}`} onKeyDown={arrows}
+    style={{ left: Math.min(x, window.innerWidth - 220), top: Math.min(y, window.innerHeight - 110) }}>
+    <button type="button" role="menuitem" onClick={onSettings}><Ic name="edit" size="sm" /> Rename, recolour or move…</button>
+    <button type="button" role="menuitem" className="danger" onClick={onDelete}><Ic name="trash" size="sm" /> Delete tab…</button>
+  </div>;
+}
+
+function TabDialog({ tab, tabs, colors, startDelete, onClose, onSaved, onDeleted }: {
+  tab: Tab | null; tabs: Tab[]; colors: string[]; startDelete?: boolean; onClose: () => void; onSaved: (id: string) => void; onDeleted: (tabId: string) => void;
 }) {
   const [title, setTitle] = useState(tab?.title ?? '');
   const [color, setColor] = useState(tab?.color ?? colors[0]);
   const [error, setError] = useState('');
   const [saving, setSaving] = useState(false);
-  const [confirmDelete, setConfirmDelete] = useState(false);
+  const [confirmDelete, setConfirmDelete] = useState(!!startDelete && !!tab);
   const others = tabs.filter(t => t.id !== tab?.id);
   const [moveTo, setMoveTo] = useState(others[0]?.id ?? '');
   const [pagesGo, setPagesGo] = useState<'move' | 'bin'>('move');
@@ -492,28 +534,33 @@ function TabDialog({ tab, tabs, colors, onClose, onSaved, onDeleted }: {
     try { await api.post(`/notebook/tabs/${tab!.id}/move`, { dir }); await qc.invalidateQueries({ queryKey: ['notebook'] }); } catch { toast('Couldn’t move the tab.', 'error'); }
   }
   async function remove() {
-    const target = count && pagesGo === 'move' ? moveTo : '';
+    const target = count && pagesGo === 'move' && others.length ? moveTo : '';
     try {
-      await api.del(`/notebook/tabs/${tab!.id}${target ? `?moveTo=${encodeURIComponent(target)}` : ''}`);
+      const r: { newTab: string | null } = await api.del(`/notebook/tabs/${tab!.id}${target ? `?moveTo=${encodeURIComponent(target)}` : ''}`);
       await qc.invalidateQueries({ queryKey: ['notebook'] });
-      const where = !count ? '' : target ? ` Its pages are now in “${others.find(o => o.id === target)?.title}”.` : ' Its pages are in Recently deleted.';
-      toast(`Tab “${tab!.title}” deleted.${where}`); onDeleted(target || others[0].id); onClose();
+      const where = !count ? '' : target ? ` ${count === 1 ? 'Its page is' : 'Its pages are'} now in “${others.find(o => o.id === target)?.title}”.` : ` ${count === 1 ? 'Its page is' : 'Its pages are'} in Recently deleted.`;
+      toast(`Tab “${tab!.title}” deleted.${where}${r.newTab ? ' A new, empty “Notes” tab takes its place.' : ''}`);
+      onDeleted(target || r.newTab || others[0].id); onClose();
     } catch (e) { toast(e instanceof ApiError ? e.message : 'Couldn’t delete the tab.', 'error'); }
   }
 
-  if (confirmDelete && tab) return <Modal title={`Delete “${tab.title}”?`} onClose={() => setConfirmDelete(false)} initialFocus="[data-safe]"
-    footer={<><button className="btn btn-primary" data-safe onClick={() => setConfirmDelete(false)}>Keep tab</button><button className="btn btn-danger" onClick={remove}>Delete tab</button></>}>
-    {count ? <fieldset className="field"><legend>Its {count} page{count === 1 ? '' : 's'}</legend><div className="opts" style={{ flexDirection: 'column' }}>
+  const keep = () => startDelete ? onClose() : setConfirmDelete(false);
+  if (confirmDelete && tab) return <Modal title={`Delete “${tab.title}”?`} onClose={keep} initialFocus="[data-safe]"
+    footer={<><button className="btn btn-primary" data-safe onClick={keep}>Keep tab</button><button className="btn btn-danger" onClick={remove}>Delete tab</button></>}>
+    {count && !others.length ? <p>Its {count === 1 ? 'page goes' : `${count} pages go`} to Recently deleted, where you can restore {count === 1 ? 'it' : 'them'} for 30 days.</p> : null}
+    {count && others.length ? <fieldset className="field"><legend>Its {count} page{count === 1 ? '' : 's'}</legend><div className="opts" style={{ flexDirection: 'column' }}>
       <label><input type="radio" name="tab-pages" checked={pagesGo === 'move'} onChange={() => setPagesGo('move')} /> Move to another tab</label>
-      {pagesGo === 'move' && others.length > 1 && <select aria-label="Tab to move the pages to" value={moveTo} onChange={e => setMoveTo(e.target.value)} style={{ marginLeft: 28 }}>
+      {pagesGo === 'move' && others.length > 1 && <select aria-label="Tab to move the pages to" value={moveTo} onChange={e => setMoveTo(e.target.value)} style={{ marginLeft: 28, width: 'calc(100% - 28px)' }}>
         {others.map(o => <option key={o.id} value={o.id}>{o.title}</option>)}</select>}
       {pagesGo === 'move' && others.length === 1 && <span className="meta" style={{ marginLeft: 28 }}>They’ll go to “{others[0].title}”.</span>}
-      <label><input type="radio" name="tab-pages" checked={pagesGo === 'bin'} onChange={() => setPagesGo('bin')} /> Put them in Recently deleted (restorable for 30 days)</label>
-    </div></fieldset> : <p>The tab is empty. Deleting it can’t be undone, but you can add a new tab any time.</p>}
+      <label><input type="radio" name="tab-pages" checked={pagesGo === 'bin'} onChange={() => setPagesGo('bin')} /> Put {count === 1 ? 'it' : 'them'} in Recently deleted (restorable for 30 days)</label>
+    </div></fieldset> : null}
+    {!count && <p>The tab is empty. Deleting it can’t be undone, but you can add a new tab any time.</p>}
+    {!others.length && <p className="meta">It’s your only tab, so a new, empty “Notes” tab will take its place.</p>}
   </Modal>;
 
   return <Modal title={tab ? 'Tab settings' : 'Add a tab'} onClose={onClose}
-    footer={<>{tab && others.length > 0 && <button className="btn btn-ghost" style={{ marginRight: 'auto' }} onClick={() => setConfirmDelete(true)}>Delete tab</button>}
+    footer={<>{tab && <button className="btn btn-ghost" style={{ marginRight: 'auto' }} onClick={() => setConfirmDelete(true)}><Ic name="trash" size="sm" /> Delete tab</button>}
       <button className="btn btn-ghost" onClick={onClose}>Cancel</button><SubmitButton type="button" saving={saving} onClick={save}>{tab ? 'Save' : 'Add tab'}</SubmitButton></>}>
     <div className={`field ${error ? 'invalid' : ''}`}><label htmlFor="tab-title">Tab name <span className="req" aria-hidden="true">*</span></label>
       <input id="tab-title" value={title} maxLength={40} onChange={e => { setTitle(e.target.value); setError(''); }} onKeyDown={e => { if (e.key === 'Enter') save(); }} placeholder="e.g. Ideas" />
@@ -527,6 +574,5 @@ function TabDialog({ tab, tabs, colors, onClose, onSaved, onDeleted }: {
     {tab && others.length > 0 && <div className="actions"><span className="meta">Position</span>
       <button className="btn btn-ghost sm" disabled={i <= 0} onClick={() => move(-1)}>Move left</button>
       <button className="btn btn-ghost sm" disabled={i >= tabs.length - 1} onClick={() => move(1)}>Move right</button></div>}
-    {tab && !others.length && <p className="meta">Your notebook keeps at least one tab, so this one can be renamed or recoloured but not deleted.</p>}
   </Modal>;
 }

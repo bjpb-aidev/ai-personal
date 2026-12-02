@@ -22,6 +22,7 @@ export const ICON_SPRITE = `<symbol id="i-book" viewBox="0 0 24 24"><path d="M4 
   <symbol id="i-sidebar" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M9 3v18"/></symbol>
   <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.4-4.4"/></symbol>
   <symbol id="i-x" viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></symbol>
+  <symbol id="i-trash" viewBox="0 0 24 24"><path d="M3 6h18M8 6V4a1 1 0 0 1 1-1h6a1 1 0 0 1 1 1v2M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6M10 11v6M14 11v6"/></symbol>
   <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
   <symbol id="i-check" viewBox="0 0 24 24"><path d="M20 6 9 17l-5-5"/></symbol>
   <symbol id="i-alert" viewBox="0 0 24 24"><path d="M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0zM12 9v4M12 17h.01"/></symbol>
@@ -40,7 +41,7 @@ export const ICON_SPRITE = `<symbol id="i-book" viewBox="0 0 24 24"><path d="M4 
 
 export type IconName = 'sun' | 'layers' | 'calendar' | 'grid' | 'compass' | 'flag' | 'target' | 'badge' | 'heart' | 'users' | 'message' | 'share'
   | 'sprout' | 'aperture' | 'refresh' | 'chart' | 'shield' | 'link' | 'bell' | 'sidebar' | 'search' | 'x' | 'plus' | 'check' | 'alert'
-  | 'info' | 'clock' | 'chev' | 'back' | 'sparkle' | 'inbox' | 'logout' | 'edit' | 'circle' | 'pillar' | 'list' | 'book';
+  | 'info' | 'clock' | 'chev' | 'back' | 'sparkle' | 'inbox' | 'logout' | 'edit' | 'circle' | 'pillar' | 'list' | 'book' | 'trash';
 
 export function Ic({ name, size }: { name: IconName; size?: 'sm' | 'lg' }) {
   return <svg className={`ic ${size ?? ''}`} aria-hidden="true"><use href={`#i-${name}`} /></svg>;

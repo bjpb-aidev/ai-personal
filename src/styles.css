@@ -529,6 +529,11 @@ fieldset.field { border: 0; padding: 0; margin: 0; }
 @media (min-width: 900px) { .nb-book { grid-template-columns: 240px minmax(0, 1fr); } }
 .nb-pages { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
 .nb-pages-h { display: flex; justify-content: space-between; align-items: center; gap: 8px; border-bottom: 2px solid var(--tab); padding-bottom: 6px; }
+.nb-tab-acts { display: inline-flex; gap: 2px; }
+.nb-tab-menu { position: fixed; z-index: 80; min-width: 210px; padding: 4px; background: var(--color-surface); color: var(--color-text); border: 1px solid var(--card-border); border-radius: var(--radius-card); box-shadow: var(--shadow-lg); display: flex; flex-direction: column; }
+.nb-tab-menu button { display: flex; align-items: center; gap: 8px; padding: 8px 10px; border: 0; background: none; color: inherit; font: inherit; text-align: left; border-radius: var(--radius-control); cursor: pointer; }
+.nb-tab-menu button:hover, .nb-tab-menu button:focus-visible { background: var(--surface-hover); outline: none; }
+.nb-tab-menu button.danger { color: var(--color-danger); }
 .nb-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 2px; }
 .nb-list button { all: unset; box-sizing: border-box; width: 100%; display: flex; gap: 8px; align-items: flex-start; padding: 8px; border-radius: var(--radius-control); cursor: pointer; border-left: 3px solid transparent; }
 .nb-list button:hover { background: var(--surface-hover); }
@@ -771,8 +776,8 @@ body:has(.dnd-ghost) { cursor: grabbing; }
 /* Daily notes: one-line capture on Today (25 Nov 2026) */
 .note-capture { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 6px 0 8px; }
 .note-capture input { flex: 1 1 14rem; min-width: 0; font: 400 var(--text-body)/1.5 var(--font-body); padding: 6px 10px; min-height: 32px; border: 1px solid var(--card-border-strong); border-radius: var(--radius-control); background: var(--color-surface); color: var(--color-text); }
-.note-capture input[aria-invalid=true] { border-color: var(--color-danger, #b42318); }
-.note-capture .field-msg { flex-basis: 100%; font-size: var(--text-small); color: var(--color-danger, #b42318); }
+.note-capture input[aria-invalid=true] { border-color: var(--color-danger); }
+.note-capture .field-msg { flex-basis: 100%; font-size: var(--text-small); color: var(--color-danger); }
 
 /* ---- Appointment shades by source (25 Nov 2026): Outlook blue, Google Calendar orange, My Compass green ----
    Focused work moved from blue to plum so Outlook is the only blue on the calendar. Category still shows as a dot. */

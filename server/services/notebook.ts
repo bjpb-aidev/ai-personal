@@ -4,7 +4,7 @@
 // by their first line until renamed; the list shows the most recently edited first; deleted pages wait 30 days in
 // Recently deleted; deleting a tab moves its pages to another tab or to Recently deleted.
 import type { Db, Row } from '../db.ts';
-import { Check, ConflictError, NotFoundError, ValidationError, text } from '../http.ts';
+import { Check, NotFoundError, ValidationError, text } from '../http.ts';
 
 /** Tab colours, in the Evergreen & Stone family; each works with white tab text in light and dark themes. */
 export const TAB_COLORS = ['#1E4D45', '#2F6B5F', '#2F6690', '#5B4B8A', '#A8261D', '#B4652B', '#8A6D1F', '#6A5D52'] as const;
@@ -153,8 +153,14 @@ export function deleteTab(db: Db, id: string, moveTo?: unknown) {
   return db.tx(() => {
     const tab = db.get<Row>('SELECT title FROM notebook_tab WHERE id = ?', id);
     if (!tab) throw new NotFoundError('Tab');
-    const others = db.all<Row>('SELECT id, title FROM notebook_tab WHERE id <> ? ORDER BY sort_order, created_at', id);
-    if (!others.length) throw new ConflictError('Your notebook keeps at least one tab. Rename this one instead.');
+    let others = db.all<Row>('SELECT id, title FROM notebook_tab WHERE id <> ? ORDER BY sort_order, created_at', id);
+    let fresh: string | null = null;
+    if (!others.length) {
+      // The notebook always has a tab: deleting the only one leaves a new, empty one in its place.
+      if (moveTo) throw new ValidationError({ moveTo: 'This is your only tab, so its pages can only go to Recently deleted.' });
+      fresh = db.insert('notebook_tab', { title: DEFAULT_TAB, color: TAB_COLORS[0], sort_order: next(db, 'notebook_tab', '') });
+      others = [{ id: fresh, title: DEFAULT_TAB }];
+    }
     const target = typeof moveTo === 'string' && moveTo ? others.find(o => o.id === moveTo) : undefined;
     if (moveTo && !target) throw new ValidationError({ moveTo: 'Choose a tab to move the pages to.' });
     const live = Number(db.get<Row>('SELECT COUNT(*) AS n FROM notebook_page WHERE tab_id = ? AND deleted_at IS NULL', id)!.n);
@@ -170,8 +176,8 @@ export function deleteTab(db: Db, id: string, moveTo?: unknown) {
     }
     const n = `${live} page${live === 1 ? '' : 's'}`;
     db.run('DELETE FROM notebook_tab WHERE id = ?', id);
-    db.audit('Notebook change', `Tab “${tab.title}” deleted; ${target ? `${n} moved to tab “${target.title}”` : `${n} put in Recently deleted`}`, 'Notebook');
-    return { ok: true, movedTo: target ? home : null, pages: live };
+    db.audit('Notebook change', `Tab “${tab.title}” deleted; ${target ? `${n} moved to tab “${target.title}”` : `${n} put in Recently deleted`}${fresh ? `; new empty tab “${DEFAULT_TAB}” added` : ''}`, 'Notebook');
+    return { ok: true, movedTo: target ? home : null, pages: live, newTab: fresh };
   });
 }
 
