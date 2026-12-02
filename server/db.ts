@@ -253,6 +253,19 @@ export const MIGRATIONS: string[] = [
   -- An empty title means the page is named by its first line.
   ALTER TABLE notebook_page ADD COLUMN deleted_at TEXT;
   ALTER TABLE notebook_page ADD COLUMN deleted_from TEXT;
+  `,
+  // ---- Sketches in pages (owner request, 2 Dec 2026): one kind of page, holding text with sketch boxes between lines ----
+  `
+  -- blocks: JSON array of {"type":"text","text":...} and {"type":"sketch","id":...,"height":...,"strokes":[...]}.
+  -- body keeps the page's text (text blocks joined by new lines) for names, previews and search; strokes is no longer used.
+  -- A typed page becomes one text block; a drawing becomes one sketch box (the old page height) followed by an empty line.
+  ALTER TABLE notebook_page ADD COLUMN blocks TEXT NOT NULL DEFAULT '[]';
+  UPDATE notebook_page SET blocks = CASE kind
+    WHEN 'Draft' THEN json_array(
+      json_object('type', 'sketch', 'id', lower(hex(randomblob(8))), 'height', 1414, 'strokes', json(strokes)),
+      json_object('type', 'text', 'text', ''))
+    ELSE json_array(json_object('type', 'text', 'text', body)) END;
+  UPDATE notebook_page SET kind = 'Typed', strokes = '[]';
   `
 ];
 

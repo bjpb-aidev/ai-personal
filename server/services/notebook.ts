@@ -8,15 +8,21 @@ import { Check, ConflictError, NotFoundError, ValidationError, text } from '../h
 
 /** Tab colours, in the Evergreen & Stone family; each works with white tab text in light and dark themes. */
 export const TAB_COLORS = ['#1E4D45', '#2F6B5F', '#2F6690', '#5B4B8A', '#A8261D', '#B4652B', '#8A6D1F', '#6A5D52'] as const;
-const KINDS = ['Typed', 'Draft'] as const;
 const PAPERS = ['Lined', 'Grid', 'Dotted', 'Blank'] as const;
-const MAX_BODY = 200_000, MAX_STROKES = 2_000_000;
+const MAX_BODY = 200_000, MAX_BLOCKS_JSON = 2_400_000, MAX_BLOCKS = 300;
+/** Sketch box height in sketch units (the box is 1000 units wide). */
+export const SKETCH_MIN = 120, SKETCH_MAX = 20_000, SKETCH_DEFAULT = 400;
 export const DEFAULT_TAB = 'Notes';
 export const KEEP_DELETED_DAYS = 30;
 
+// Sketches in pages (owner request, 2 Dec 2026): a page is a list of blocks, text with sketch boxes between lines.
+export type Point = [number, number, number];
+export interface Stroke { color: string; width: number; points: Point[] }
+export type Block = { type: 'text'; text: string } | { type: 'sketch'; id: string; height: number; strokes: Stroke[] };
+
 export interface PageSummary {
-  id: string; tabId: string; title: string; name: string; preview: string;
-  kind: (typeof KINDS)[number]; paper: (typeof PAPERS)[number]; updatedAt: string;
+  id: string; tabId: string; title: string; name: string; preview: string; sketches: number;
+  paper: (typeof PAPERS)[number]; updatedAt: string;
 }
 export interface Tab { id: string; title: string; color: string; pages: PageSummary[] }
 
@@ -24,16 +30,15 @@ export interface Tab { id: string; title: string; color: string; pages: PageSumm
 const lines = (body: string) => body.split('\n').map(l => l.trim()).filter(Boolean);
 const clip = (s: string, n: number) => (s.length > n ? `${s.slice(0, n - 1).trimEnd()}…` : s);
 
-/** The name shown for a page: its own title, else its first line, else "Untitled page" or "Untitled drawing". */
+/** The name shown for a page: its own title, else its first line of text, else "Untitled page". */
 export function pageName(r: Row) {
   const own = (r.title as string | null)?.trim();
   if (own) return own;
-  const first = r.kind === 'Typed' ? lines((r.body as string) ?? '')[0] : undefined;
-  return first ? clip(first, 80) : r.kind === 'Draft' ? 'Untitled drawing' : 'Untitled page';
+  const first = lines((r.body as string) ?? '')[0];
+  return first ? clip(first, 80) : 'Untitled page';
 }
 /** A one-line preview: the first text after whatever names the page. */
 function pagePreview(r: Row) {
-  if (r.kind !== 'Typed') return '';
   const ls = lines((r.body as string) ?? '');
   const rest = (r.title as string | null)?.trim() ? ls : ls.slice(1);
   return clip(rest.join(' '), 120);
@@ -41,8 +46,33 @@ function pagePreview(r: Row) {
 
 const toSummary = (r: Row): PageSummary => ({
   id: r.id as string, tabId: r.tab_id as string, title: (r.title as string) ?? '', name: pageName(r), preview: pagePreview(r),
-  kind: r.kind as PageSummary['kind'], paper: r.paper as PageSummary['paper'], updatedAt: r.updated_at as string
+  sketches: Number(r.sketches ?? 0), paper: r.paper as PageSummary['paper'], updatedAt: r.updated_at as string
 });
+const SKETCHES = `(SELECT COUNT(*) FROM json_each(blocks) WHERE json_extract(value, '$.type') = 'sketch') AS sketches`;
+
+/** The page's text, for names, previews and search: text blocks joined by new lines. */
+const textOf = (blocks: Block[]) => blocks.filter(b => b.type === 'text').map(b => (b as { text: string }).text).join('\n');
+
+/** Check and tidy blocks: valid shapes, neighbouring text blocks joined, and always a text block at the end to type in. */
+export function cleanBlocks(input: unknown, c: Check): Block[] {
+  if (!Array.isArray(input) || input.length > MAX_BLOCKS) { c.fail('blocks', 'The page could not be read.'); return []; }
+  const out: Block[] = [];
+  const ids = new Set<string>();
+  for (const b of input as Row[]) {
+    if (b?.type === 'text' && typeof b.text === 'string') {
+      const last = out[out.length - 1];
+      if (last?.type === 'text') last.text = `${last.text}\n${b.text}`; else out.push({ type: 'text', text: b.text });
+    } else if (b?.type === 'sketch' && typeof b.id === 'string' && /^[\w-]{1,40}$/.test(b.id) && !ids.has(b.id)
+      && Array.isArray(b.strokes) && b.strokes.every(s => s && typeof s === 'object' && Array.isArray((s as Row).points))) {
+      ids.add(b.id);
+      const h = Math.round(Number(b.height));
+      out.push({ type: 'sketch', id: b.id, height: Number.isFinite(h) ? Math.min(SKETCH_MAX, Math.max(SKETCH_MIN, h)) : SKETCH_DEFAULT, strokes: b.strokes as Stroke[] });
+    } else { c.fail('blocks', 'The page could not be read.'); return []; }
+  }
+  if (out[out.length - 1]?.type !== 'text') out.push({ type: 'text', text: '' });
+  if (textOf(out).length > MAX_BODY || JSON.stringify(out).length > MAX_BLOCKS_JSON) c.fail('blocks', 'This page is full. Continue on a new page.');
+  return out;
+}
 
 /** A notebook always has a tab to write in: "Notes" is added the first time it's needed. */
 export function ensureTab(db: Db): string {
@@ -60,7 +90,7 @@ export function listNotebook(db: Db, q?: unknown) {
   ensureTab(db);
   const find = typeof q === 'string' ? q.trim() : '';
   const like = `%${find.replace(/[\\%_]/g, m => `\\${m}`)}%`;
-  const pages = db.all<Row>(`SELECT id, tab_id, title, kind, paper, updated_at, substr(body, 1, 2000) AS body FROM notebook_page
+  const pages = db.all<Row>(`SELECT id, tab_id, title, paper, updated_at, substr(body, 1, 2000) AS body, ${SKETCHES} FROM notebook_page
       WHERE deleted_at IS NULL ${find ? "AND (title LIKE ? ESCAPE '\\' OR body LIKE ? ESCAPE '\\')" : ''}
       ORDER BY updated_at DESC, created_at DESC`, ...(find ? [like, like] : [])).map(toSummary);
   const tabs: Tab[] = db.all<Row>('SELECT * FROM notebook_tab ORDER BY sort_order, created_at').map(t => ({
@@ -134,53 +164,54 @@ export function deleteTab(db: Db, id: string, moveTo?: unknown) {
   });
 }
 
-/** Create a page in one step. Title, kind and paper are optional: an untitled typed page on lined paper by default. */
+/** Create a page in one step: untitled, on lined paper unless another paper is given, with one empty line to type on. */
 export function createPage(db: Db, tabId: string | null, body: Row) {
   const title = text(body.title) ?? '';
-  const kind = body.kind ?? 'Typed';
-  const paper = body.paper ?? (kind === 'Draft' ? 'Blank' : 'Lined');
-  const c = new Check()
-    .oneOf('kind', kind, KINDS, 'Choose Typed or Draft.')
-    .oneOf('paper', paper, PAPERS, 'Choose the paper.');
+  const paper = body.paper ?? 'Lined';
+  const c = new Check().oneOf('paper', paper, PAPERS, 'Choose the paper.');
   if (title.length > 80) c.fail('title', 'Keep the title under 80 characters.');
   c.done();
   return db.tx(() => {
     const tab = tabId ?? ensureTab(db);
     if (!db.get('SELECT id FROM notebook_tab WHERE id = ?', tab)) throw new NotFoundError('Tab');
-    const newId = db.insert('notebook_page', { tab_id: tab, title, kind, paper, sort_order: next(db, 'notebook_page', 'WHERE tab_id = ?', tab) });
-    db.audit('Notebook change', `${kind === 'Draft' ? 'Drawing' : 'Page'} “${title || 'Untitled'}” added`, 'Notebook');
+    const blocks: Block[] = [{ type: 'text', text: '' }];
+    const newId = db.insert('notebook_page', { tab_id: tab, title, kind: 'Typed', paper, blocks: JSON.stringify(blocks), sort_order: next(db, 'notebook_page', 'WHERE tab_id = ?', tab) });
+    db.audit('Notebook change', `Page “${title || 'Untitled'}” added`, 'Notebook');
     return newId;
   });
 }
 
 const livePage = (db: Db, id: string) => {
-  const r = db.get<Row>('SELECT * FROM notebook_page WHERE id = ? AND deleted_at IS NULL', id);
+  const r = db.get<Row>(`SELECT *, ${SKETCHES} FROM notebook_page WHERE id = ? AND deleted_at IS NULL`, id);
   if (!r) throw new NotFoundError('Page');
   return r;
 };
 
 export function getPage(db: Db, id: string) {
   const r = livePage(db, id);
-  return { ...toSummary(r), body: r.body as string, strokes: JSON.parse(r.strokes as string) as unknown[] };
+  return { ...toSummary(r), body: r.body as string, blocks: JSON.parse(r.blocks as string) as Block[] };
 }
 
-/** Partial update: title, paper, body (typed pages), strokes (draft pages) or tabId (move to another tab). */
+/**
+ * Partial update: title, paper, blocks (the page's text and sketch boxes), or tabId (move to another tab).
+ * body is a shorthand for a page of text only: it replaces the page's text when the page has no sketches.
+ */
 export function updatePage(db: Db, id: string, body: Row) {
   const c = new Check();
   const values: Row = {};
   if (body.title !== undefined) { const t = text(body.title) ?? ''; if (t.length > 80) c.fail('title', 'Keep the title under 80 characters.'); values.title = t; }
   if (body.paper !== undefined) { c.oneOf('paper', body.paper, PAPERS, 'Choose the paper.'); values.paper = body.paper; }
-  if (body.body !== undefined) { const s = String(body.body ?? ''); if (s.length > MAX_BODY) c.fail('body', 'This page is full. Continue on a new page.'); values.body = s; }
-  if (body.strokes !== undefined) {
-    const ok = Array.isArray(body.strokes) && body.strokes.every(s => s && typeof s === 'object' && Array.isArray((s as Row).points));
-    const json = JSON.stringify(body.strokes ?? []);
-    if (!ok) c.fail('strokes', 'The drawing could not be read.'); else if (json.length > MAX_STROKES) c.fail('strokes', 'This page is full. Continue on a new page.');
-    values.strokes = json;
-  }
+  let blocks: Block[] | null = null;
+  if (body.blocks !== undefined) blocks = cleanBlocks(body.blocks, c);
+  else if (body.body !== undefined) blocks = cleanBlocks([{ type: 'text', text: String(body.body ?? '') }], c);
   if (body.tabId !== undefined && !db.get('SELECT id FROM notebook_tab WHERE id = ?', body.tabId)) c.fail('tabId', 'Choose a tab.');
   c.done();
   return db.tx(() => {
     const page = livePage(db, id);
+    if (blocks) {
+      if (body.blocks === undefined && Number(page.sketches)) throw new ValidationError({ body: 'This page has drawings. Save its blocks instead.' });
+      values.blocks = JSON.stringify(blocks); values.body = textOf(blocks);
+    }
     // Autosaved text and drawing aren't audited, or the trail would fill with keystrokes; moving a page is.
     if (body.tabId !== undefined && body.tabId !== page.tab_id) {
       values.tab_id = body.tabId; values.sort_order = next(db, 'notebook_page', 'WHERE tab_id = ?', body.tabId);
@@ -210,9 +241,9 @@ const deletedPage = (db: Db, id: string) => {
 /** Pages in Recently deleted, newest first, with the date each will be deleted for good. Overdue pages go first. */
 export function listDeleted(db: Db) {
   purgeDeleted(db);
-  return db.all<Row>(`SELECT p.*, t.title AS tab FROM notebook_page p JOIN notebook_tab t ON t.id = p.tab_id
+  return db.all<Row>(`SELECT p.*, t.title AS tab, (SELECT COUNT(*) FROM json_each(p.blocks) WHERE json_extract(value, '$.type') = 'sketch') AS sketches FROM notebook_page p JOIN notebook_tab t ON t.id = p.tab_id
       WHERE p.deleted_at IS NOT NULL ORDER BY p.deleted_at DESC`).map(r => ({
-    id: r.id as string, name: pageName(r), kind: r.kind as string, deletedAt: r.deleted_at as string,
+    id: r.id as string, name: pageName(r), sketches: Number(r.sketches), deletedAt: r.deleted_at as string,
     from: (r.deleted_from as string | null) ?? (r.tab as string),
     goesOn: new Date(Date.parse(r.deleted_at as string) + KEEP_DELETED_DAYS * 86_400_000).toISOString()
   }));

@@ -550,6 +550,21 @@ fieldset.field { border: 0; padding: 0; margin: 0; }
 .nb-deleted { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
 .nb-deleted li { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; padding: 10px 0; border-bottom: 1px solid var(--divider); }
 .nb-deleted li:last-child { border-bottom: 0; }
+/* Sketches in pages: text lines and sketch boxes share one sheet; every block is a whole number of lines tall */
+.nb-flow { padding: calc(var(--line) - 4px) 24px var(--line) 24px; min-height: 70vh; }
+.paper-lined .nb-flow { padding-left: 80px; }
+.nb-line-text { display: block; width: 100%; min-height: var(--line); margin: 0; padding: 0; border: 0; outline: none; resize: none; overflow: hidden;
+  background: transparent; color: var(--color-text); font: 400 1rem/var(--line) var(--font-body); }
+.nb-line-text::placeholder { color: var(--color-text-muted); }
+.sketch { position: relative; background: var(--color-surface); border-radius: 4px; box-shadow: inset 0 0 0 1px var(--card-border-strong); outline: none; }
+.sketch.active, .sketch:focus-visible { box-shadow: inset 0 0 0 2px var(--color-primary); }
+.sketch-canvas { display: block; width: 100%; touch-action: none; cursor: crosshair; border-radius: 4px; }
+.sketch-canvas.eraser { cursor: cell; }
+/* Pen tools float at the bottom of the window while a drawing is selected: they never cover the text or move the page */
+.sketch-tools { position: fixed; z-index: 30; left: 50%; bottom: 16px; transform: translateX(-50%); display: flex; flex-wrap: wrap; justify-content: center; align-items: center;
+  gap: 6px 8px; width: max-content; max-width: calc(100vw - 32px); padding: 8px 10px; background: var(--color-surface); border: 1px solid var(--card-border-strong);
+  border-radius: 12px; box-shadow: var(--shadow-lg, var(--shadow-md)); white-space: nowrap; }
+.sketch-tools > * { flex: none; }
 .nb-deleted .grow { display: flex; flex-direction: column; min-width: 0; flex: 1 1 220px; }
 .nb-editor { min-width: 0; }
 .nb-page { display: flex; flex-direction: column; gap: 10px; min-width: 0; }

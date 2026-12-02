@@ -3,23 +3,27 @@
 // Simpler notebook (owner request, 2 Dec 2026): open it and write. There's always a tab; New page and New drawing open a
 // page straight away; a page is named by its first line until you rename it; the list shows the latest edits first with
 // a preview and a filter; Paper, Move and Delete sit under ⋯; deleted pages wait 30 days in Recently deleted.
-import { useCallback, useEffect, useRef, useState } from 'react';
+// Sketches in pages (owner request, 2 Dec 2026): one kind of page. Text stays text, and Insert drawing puts a sketch box
+// between lines, moving with the text around it.
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Ic } from '../ui/icons.tsx';
-import { ErrorState, PageHeader, Pill, Skeleton } from '../ui/components.tsx';
+import { ErrorState, PageHeader, Skeleton } from '../ui/components.tsx';
 import { Modal, useToast } from '../ui/feedback.tsx';
 import { SubmitButton } from '../ui/form.tsx';
 import { api, ApiError } from '../lib/api.ts';
 import { useRouter } from '../lib/router.tsx';
-import { InkCanvas } from './ink.tsx';
+import { SketchBox, SKETCH_DEFAULT } from './ink.tsx';
 import type { Paper, Stroke } from './ink.tsx';
 
-type Kind = 'Typed' | 'Draft';
-interface PageSummary { id: string; tabId: string; title: string; name: string; preview: string; kind: Kind; paper: Paper; updatedAt: string }
+interface PageSummary { id: string; tabId: string; title: string; name: string; preview: string; sketches: number; paper: Paper; updatedAt: string }
 interface Tab { id: string; title: string; color: string; pages: PageSummary[] }
-interface PageFull extends PageSummary { body: string; strokes: Stroke[] }
+type Block = { type: 'text'; text: string } | { type: 'sketch'; id: string; height: number; strokes: Stroke[] };
+interface PageFull extends PageSummary { body: string; blocks: Block[] }
 interface Notebook { tabs: Tab[]; colors: string[]; deletedCount: number }
-interface DeletedPage { id: string; name: string; kind: Kind; deletedAt: string; from: string; goesOn: string }
+interface DeletedPage { id: string; name: string; sketches: number; deletedAt: string; from: string; goesOn: string }
+/** A block in the editor: text blocks get a key of their own so React keeps each one's textarea. */
+type EditBlock = Block & { key: string };
 
 const COLOR_NAMES: Record<string, string> = { '#1E4D45': 'Spruce', '#2F6B5F': 'Pine', '#2F6690': 'Blue', '#5B4B8A': 'Violet', '#A8261D': 'Red', '#B4652B': 'Copper', '#8A6D1F': 'Ochre', '#6A5D52': 'Stone' };
 const PAPERS: Paper[] = ['Lined', 'Grid', 'Dotted', 'Blank'];
@@ -34,11 +38,28 @@ function when(iso: string) {
   return d.toLocaleDateString([], { day: 'numeric', month: 'short', year: d.getFullYear() === now.getFullYear() ? undefined : 'numeric' });
 }
 const day = (iso: string) => new Date(iso).toLocaleDateString([], { day: 'numeric', month: 'short', year: 'numeric' });
-/** The name a typed page gets from its text when it has no title of its own (matches the server). */
-const autoName = (kind: Kind, body: string) => {
-  const first = kind === 'Typed' ? body.split('\n').map(l => l.trim()).find(Boolean) : undefined;
-  return first ? (first.length > 80 ? `${first.slice(0, 79).trimEnd()}…` : first) : kind === 'Draft' ? 'Untitled drawing' : 'Untitled page';
+/** The name a page gets from its text when it has no title of its own (matches the server). */
+const autoName = (body: string) => {
+  const first = body.split('\n').map(l => l.trim()).find(Boolean);
+  return first ? (first.length > 80 ? `${first.slice(0, 79).trimEnd()}…` : first) : 'Untitled page';
 };
+let seq = 0;
+const key = () => `k${++seq}`;
+const textOf = (bs: Block[]) => bs.filter(b => b.type === 'text').map(b => (b as { text: string }).text).join('\n');
+const newSketchId = () => `s${Date.now().toString(36)}${Math.random().toString(36).slice(2, 7)}`;
+/** Join neighbouring text blocks and keep a text block at the end to type in (matches the server). */
+function tidy(bs: EditBlock[]): EditBlock[] {
+  const out: EditBlock[] = [];
+  for (const b of bs) {
+    const last = out[out.length - 1];
+    if (b.type === 'text' && last?.type === 'text') out[out.length - 1] = { ...last, text: `${last.text}\n${b.text}` };
+    else out.push(b);
+  }
+  if (out[out.length - 1]?.type !== 'text') out.push({ type: 'text', text: '', key: key() });
+  return out;
+}
+const toEdit = (bs: Block[]): EditBlock[] => tidy(bs.map(b => ({ ...b, key: b.type === 'sketch' ? b.id : key() })));
+const toSave = (bs: EditBlock[]): Block[] => bs.map(({ key: _k, ...b }) => b as Block);
 
 /** Text typed on the blank page before its page existed, handed to the new page's editor so no keystroke is lost. */
 const carried: { id: string | null; body: string } = { id: null, body: '' };
@@ -64,11 +85,11 @@ export function NotebookPage() {
   const page = tab.pages.find(p => p.id === route.params.page) ?? (q ? undefined : tab.pages[0]);
   const total = tabs.reduce((n, t) => n + t.pages.length, 0);
 
-  async function newPage(kind: Kind, body?: string) {
+  async function newPage(body?: string) {
     if (creating) return null;
     setCreating(true);
     try {
-      const r = await api.post(`/notebook/tabs/${tab.id}/pages`, { kind });
+      const r = await api.post(`/notebook/tabs/${tab.id}/pages`, {});
       if (body !== undefined) { carried.id = r.id; await api.patch(`/notebook/pages/${r.id}`, { body: carried.body }); }
       setFilter(''); setQ('');
       await qc.invalidateQueries({ queryKey: ['notebook'] });
@@ -90,8 +111,7 @@ export function NotebookPage() {
           <div className="nb-pages-h"><strong>{tab.title}</strong>
             <button className="icon-btn" onClick={() => setTabDialog(tab)} aria-label={`Tab settings for ${tab.title}`}><Ic name="edit" size="sm" /></button></div>
           <div className="nb-new">
-            <button className="btn btn-primary sm" onClick={() => newPage('Typed')} disabled={creating}><Ic name="plus" size="sm" /> New page</button>
-            <button className="btn btn-outline sm" onClick={() => newPage('Draft')} disabled={creating}><Ic name="edit" size="sm" /> New drawing</button>
+            <button className="btn btn-primary sm" onClick={() => newPage()} disabled={creating}><Ic name="plus" size="sm" /> New page</button>
           </div>
           <div className="nb-filter"><Ic name="search" size="sm" />
             <label className="sr" htmlFor="nb-filter">Filter pages</label>
@@ -101,9 +121,9 @@ export function NotebookPage() {
           {q && <p className="meta" role="status">{total ? `${total === 1 ? '1 page contains' : `${total} pages contain`} “${q}”${tab.pages.length < total ? ', some under other tabs' : ''}.` : `No pages contain “${q}”.`}</p>}
           {tab.pages.length ? <ul className="nb-list">{tab.pages.map(p => <li key={p.id}>
             <button type="button" aria-current={p.id === page?.id ? 'page' : undefined} onClick={() => setParams({ tab: tab.id, page: p.id })}>
-              <Ic name={p.kind === 'Draft' ? 'edit' : 'list'} size="sm" />
+              <Ic name={p.sketches ? 'edit' : 'list'} size="sm" />
               <span className="grow"><span className="nb-row1"><span className="nb-title">{p.name}</span><time className="nb-when" dateTime={p.updatedAt}>{when(p.updatedAt)}</time></span>
-                {(p.preview || p.kind === 'Draft') && <span className="nb-preview">{p.preview || 'Drawing'}</span>}</span></button></li>)}</ul>
+                {(p.preview || p.sketches > 0) && <span className="nb-preview">{p.preview || (p.sketches === 1 ? '1 drawing' : `${p.sketches} drawings`)}</span>}</span></button></li>)}</ul>
             : !q && <p className="meta">No pages in this tab yet.</p>}
           <button type="button" className="btn btn-ghost sm nb-bin" onClick={() => setShowDeleted(true)}>
             <Ic name="refresh" size="sm" /> Recently deleted{deletedCount ? ` (${deletedCount})` : ''}</button>
@@ -111,7 +131,7 @@ export function NotebookPage() {
         <div className="nb-editor">{page
           ? <PageEditor key={page.id} id={page.id} tabs={tabs} focus={focusId === page.id} onFocused={() => setFocusId(null)} />
           : q ? <div className="state"><h4>Choose a page</h4><p>Select a page on the left, or clear the filter.</p></div>
-          : <BlankPage start={body => newPage('Typed', body)} />}</div>
+          : <BlankPage start={body => newPage(body)} />}</div>
       </div>
     </div>
     {tabDialog && <TabDialog tab={tabDialog === 'new' ? null : tabDialog} tabs={tabs} colors={colors}
@@ -129,7 +149,7 @@ function BlankPage({ start }: { start: (body: string) => Promise<string | null> 
     if (!started.current && v.trim()) { started.current = true; carried.id = null; void start(v).then(id => { if (!id) started.current = false; }); }
   };
   return <section className="nb-page" aria-label="New page">
-    <div className="nb-page-h"><span className="nb-title-input nb-placeholder">{autoName('Typed', body)}</span></div>
+    <div className="nb-page-h"><span className="nb-title-input nb-placeholder">{autoName(body)}</span></div>
     <div className="nb-paper paper-lined">
       <label className="sr" htmlFor="nb-blank">Page text</label>
       <textarea id="nb-blank" className="nb-text" value={body} onChange={e => type(e.target.value)} autoFocus spellCheck placeholder="Start typing. The first line names the page." />
@@ -137,12 +157,24 @@ function BlankPage({ start }: { start: (body: string) => Promise<string | null> 
   </section>;
 }
 
-// ---------- A page: typed text on paper, or a handwritten drawing ----------
+// ---------- A page: lines of text, with sketch boxes between them ----------
 function PageEditor({ id, tabs, focus, onFocused }: { id: string; tabs: Tab[]; focus: boolean; onFocused: () => void }) {
   const q = useQuery<PageFull>({ queryKey: ['notebook', 'page', id], queryFn: () => api.get(`/notebook/pages/${id}`) });
   if (q.isLoading) return <Skeleton />;
   if (q.isError || !q.data) return <ErrorState what="this page" retry={() => q.refetch()} />;
   return <PageEditorInner page={q.data} tabs={tabs} focus={focus} onFocused={onFocused} />;
+}
+
+/** A textarea that grows with its text, so the page scrolls as one sheet instead of boxes scrolling inside it. */
+function LineText({ value, onChange, onCaret, onFocus, label, placeholder, area }: {
+  value: string; onChange: (v: string) => void; onCaret: (pos: number) => void; onFocus: () => void; label: string; placeholder?: string;
+  area?: (el: HTMLTextAreaElement | null) => void;
+}) {
+  const ref = useRef<HTMLTextAreaElement | null>(null);
+  useLayoutEffect(() => { const el = ref.current; if (el) { el.style.height = '0px'; el.style.height = `${el.scrollHeight}px`; } }, [value]);
+  const caret = (e: React.SyntheticEvent<HTMLTextAreaElement>) => onCaret(e.currentTarget.selectionStart);
+  return <textarea ref={el => { ref.current = el; area?.(el); }} className="nb-line-text" rows={1} value={value} aria-label={label} spellCheck placeholder={placeholder}
+    onChange={e => { onChange(e.target.value); onCaret(e.target.selectionStart); }} onFocus={onFocus} onSelect={caret} onKeyUp={caret} onClick={caret} />;
 }
 
 function PageEditorInner({ page, tabs, focus, onFocused }: { page: PageFull; tabs: Tab[]; focus: boolean; onFocused: () => void }) {
@@ -151,12 +183,19 @@ function PageEditorInner({ page, tabs, focus, onFocused }: { page: PageFull; tab
   const [paper, setPaper] = useState<Paper>(page.paper);
   // Text typed on the blank page while this page was being created is newer than what the server sent back.
   const fromBlank = carried.id === page.id && carried.body !== page.body;
-  const [body, setBody] = useState(fromBlank ? carried.body : page.body);
+  const [blocks, setBlocks] = useState<EditBlock[]>(() => {
+    const bs = toEdit(page.blocks);
+    return fromBlank && bs.length === 1 && bs[0].type === 'text' ? [{ ...bs[0], text: carried.body }] : bs;
+  });
   const [status, setStatus] = useState<'saved' | 'unsaved' | 'saving' | 'error'>(fromBlank ? 'unsaved' : 'saved');
   const [options, setOptions] = useState(false);
+  const [active, setActive] = useState<string | null>(null);
   const timer = useRef<number | undefined>(undefined);
-  const pendingBody = useRef<string | null>(fromBlank ? carried.body : null);
-  const text = useRef<HTMLTextAreaElement>(null);
+  const pending = useRef<EditBlock[] | null>(fromBlank ? blocks : null);
+  /** Where the cursor was last, so Insert drawing goes under that line. */
+  const caret = useRef<{ key: string; pos: number } | null>(null);
+  const areas = useRef(new Map<string, HTMLTextAreaElement>());
+  const focusNext = useRef<{ key: string; pos: number } | null>(null);
 
   const patch = useCallback(async (values: Record<string, unknown>) => {
     setStatus('saving');
@@ -165,32 +204,76 @@ function PageEditorInner({ page, tabs, focus, onFocused }: { page: PageFull; tab
   }, [page.id, qc, toast]);
   const flush = useCallback(() => {
     window.clearTimeout(timer.current);
-    if (pendingBody.current !== null) { const b = pendingBody.current; pendingBody.current = null; patch({ body: b }).catch(() => {}); }
+    if (pending.current !== null) { const b = pending.current; pending.current = null; patch({ blocks: toSave(b) }).catch(() => {}); }
   }, [patch]);
   useEffect(() => () => flush(), [flush]); // save on leaving the page
   useEffect(() => {
-    if (carried.id === page.id) { carried.id = null; carried.body = ''; if (pendingBody.current !== null) flush(); }
+    if (carried.id === page.id) { carried.id = null; carried.body = ''; if (pending.current !== null) flush(); }
     if (focus) {
-      const el = text.current;
+      const last = [...blocks].reverse().find(b => b.type === 'text');
+      const el = last && areas.current.get(last.key);
       if (el) { el.focus(); el.setSelectionRange(el.value.length, el.value.length); }
       onFocused();
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+  // After a drawing is inserted or removed, put the cursor back in the text.
+  useEffect(() => {
+    const f = focusNext.current; if (!f) return;
+    focusNext.current = null;
+    const el = areas.current.get(f.key);
+    if (el) { el.focus(); el.setSelectionRange(f.pos, f.pos); }
+  }, [blocks]);
 
-  const typed = (v: string) => {
-    setBody(v); setStatus('unsaved'); pendingBody.current = v;
+  /** Change the page and save it shortly afterwards. */
+  const change = (next: EditBlock[]) => {
+    setBlocks(next); setStatus('unsaved'); pending.current = next;
     window.clearTimeout(timer.current); timer.current = window.setTimeout(flush, 800);
   };
+  const setText = (k: string, text: string) => change(blocks.map(b => (b.key === k ? { ...b, text } as EditBlock : b)));
+  const setSketch = (k: string, strokes: Stroke[], height: number) => change(blocks.map(b => (b.key === k ? { ...b, strokes, height } as EditBlock : b)));
+
+  /** Insert a sketch box under the line the cursor is on (or at the end of the page) and select it. */
+  function insertDrawing() {
+    const at = caret.current && blocks.find(b => b.key === caret.current!.key && b.type === 'text') ? caret.current : null;
+    const i = at ? blocks.findIndex(b => b.key === at.key) : blocks.length - 1;
+    const tb = blocks[i] as EditBlock & { type: 'text' };
+    const pos = at ? at.pos : tb.text.length;
+    const eol = tb.text.indexOf('\n', pos);
+    const before = eol < 0 ? tb.text : tb.text.slice(0, eol);
+    const after = eol < 0 ? '' : tb.text.slice(eol + 1);
+    const id = newSketchId();
+    const afterKey = key();
+    change([...blocks.slice(0, i), { ...tb, text: before }, { type: 'sketch', id, key: id, height: SKETCH_DEFAULT, strokes: [] },
+      { type: 'text', text: after, key: afterKey }, ...blocks.slice(i + 1)]);
+    setActive(id);
+    caret.current = { key: afterKey, pos: 0 };
+  }
+  /** Remove a sketch box; the text around it joins up again. Undo puts it back. */
+  function removeDrawing(k: string) {
+    const prev = blocks;
+    const i = blocks.findIndex(b => b.key === k);
+    const above = blocks[i - 1];
+    const next = tidy(blocks.filter(b => b.key !== k));
+    change(next);
+    setActive(null);
+    if (above?.type === 'text') focusNext.current = { key: above.key, pos: above.text.length };
+    const had = (blocks[i] as { strokes: Stroke[] }).strokes.length;
+    toast(had ? 'Drawing removed.' : 'Empty drawing removed.', 'success', had ? { label: 'Undo', run: () => change(prev) } : undefined);
+  }
+
   const saveTitle = () => { const t = title.trim(); if (t !== page.title) patch({ title: t }).catch(() => {}); setTitle(t); };
   const changePaper = (p: Paper) => { setPaper(p); patch({ paper: p }).catch(() => {}); };
-  const name = title.trim() || autoName(page.kind, body);
+  const body = textOf(blocks);
+  const name = title.trim() || autoName(body);
+  const empty = blocks.length === 1 && !body;
+  let drawingNo = 0;
 
   async function remove() {
     setOptions(false);
-    window.clearTimeout(timer.current); const unsaved = pendingBody.current; pendingBody.current = null;
+    window.clearTimeout(timer.current); const unsaved = pending.current; pending.current = null;
     try {
-      if (unsaved !== null) await api.patch(`/notebook/pages/${page.id}`, { body: unsaved });
+      if (unsaved !== null) await api.patch(`/notebook/pages/${page.id}`, { blocks: toSave(unsaved) });
       await api.del(`/notebook/pages/${page.id}`);
       setParams({ page: null });
       qc.removeQueries({ queryKey: ['notebook', 'page', page.id] }); // it's gone; don't fetch it again
@@ -206,21 +289,25 @@ function PageEditorInner({ page, tabs, focus, onFocused }: { page: PageFull; tab
   return <section className="nb-page" aria-label={name}>
     <div className="nb-page-h">
       <label className="sr" htmlFor="nb-title">Page title</label>
-      <input id="nb-title" className="nb-title-input" value={title} maxLength={80} placeholder={autoName(page.kind, body)} onChange={e => setTitle(e.target.value)} onBlur={saveTitle}
+      <input id="nb-title" className="nb-title-input" value={title} maxLength={80} placeholder={autoName(body)} onChange={e => setTitle(e.target.value)} onBlur={saveTitle}
         title="Leave empty to name the page by its first line" onKeyDown={e => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur(); }} />
       <span className="actions">
-        {page.kind === 'Draft' && <Pill kind="violet">Drawing</Pill>}
-        {page.kind === 'Typed' && <span className="meta" aria-live="polite">{status === 'saved' ? 'Saved' : status === 'saving' ? 'Saving…' : status === 'error' ? 'Not saved' : 'Unsaved changes'}</span>}
+        <span className="meta" aria-live="polite">{status === 'saved' ? 'Saved' : status === 'saving' ? 'Saving…' : status === 'error' ? 'Not saved' : 'Unsaved changes'}</span>
+        <button type="button" className="btn btn-outline sm" onMouseDown={e => e.preventDefault()} onClick={insertDrawing}
+          title="Add a drawing under the line the cursor is on"><Ic name="edit" size="sm" /> Insert drawing</button>
         <button className="more-btn" onClick={() => setOptions(true)} aria-label={`Page options for ${name}`} aria-haspopup="dialog">⋯</button>
       </span>
     </div>
-    {page.kind === 'Typed'
-      ? <div className={`nb-paper paper-${paper.toLowerCase()}`}>
-        <label className="sr" htmlFor="nb-body">Page text</label>
-        <textarea id="nb-body" ref={text} className="nb-text" value={body} onChange={e => typed(e.target.value)} onBlur={flush} spellCheck placeholder="Start typing. The first line names the page." />
+    <div className={`nb-paper paper-${paper.toLowerCase()}`}>
+      <div className="nb-flow">{blocks.map((b, i) => b.type === 'text'
+        ? <LineText key={b.key} value={b.text} label={i === 0 ? 'Page text' : 'Page text, continued'} placeholder={empty ? 'Start typing. The first line names the page.' : undefined}
+          area={el => { if (el) areas.current.set(b.key, el); else areas.current.delete(b.key); }}
+          onChange={v => setText(b.key, v)} onCaret={pos => { caret.current = { key: b.key, pos }; }} onFocus={() => setActive(null)} />
+        : <SketchBox key={b.key} strokes={b.strokes} height={b.height} label={`Drawing ${++drawingNo}`} active={active === b.key}
+          onActivate={() => setActive(b.key)} onChange={(s, h) => setSketch(b.key, s, h)} onRemove={() => removeDrawing(b.key)} />)}
       </div>
-      : <InkCanvas initial={page.strokes} readOnly={false} paper={paper} label={name} onSave={strokes => patch({ strokes })} />}
-    <p className="meta" style={{ padding: '8px 4px' }}>Last saved {ago(page.updatedAt)}.</p>
+    </div>
+    <p className="meta" style={{ padding: '8px 4px' }}>Last saved {ago(page.updatedAt)}. Insert drawing adds a sketch box under the line you’re on; draw with a pen, finger or mouse.</p>
     {options && <Modal title="Page options" onClose={() => setOptions(false)} footer={<button className="btn btn-ghost" onClick={() => setOptions(false)}>Close</button>}>
       <p className="muted">{name}</p>
       <fieldset className="field"><legend>Paper</legend><div className="nb-paper-picks">{PAPERS.map(p =>

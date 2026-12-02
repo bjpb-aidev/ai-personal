@@ -1,10 +1,14 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import request from 'supertest';
 import type { Express } from 'express';
-import { Db } from '../server/db.ts';
+import { DatabaseSync } from 'node:sqlite';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { Db, MIGRATIONS } from '../server/db.ts';
 import { createApp } from '../server/app.ts';
 import { SimulatedMentor } from '../server/mentor/simulated.ts';
-import { purgeDeleted } from '../server/services/notebook.ts';
+import { getPage, purgeDeleted } from '../server/services/notebook.ts';
 
 let app: Express, db: Db;
 beforeEach(() => { db = new Db(':memory:'); app = createApp(db, new SimulatedMentor()); });
@@ -70,12 +74,11 @@ describe('Notebook tabs', () => {
 });
 
 describe('Notebook pages', () => {
-  it('creates a page in one step: untitled, typed, on lined paper, in the first tab', async () => {
+  it('creates a page in one step: untitled, on lined paper, one empty line, in the first tab', async () => {
     const id = (await post('/api/notebook/pages')).body.id;
-    expect(await get(`/api/notebook/pages/${id}`)).toMatchObject({ title: '', name: 'Untitled page', kind: 'Typed', paper: 'Lined', body: '' });
-    const drawing = (await post('/api/notebook/pages', { kind: 'Draft' })).body.id;
-    expect(await get(`/api/notebook/pages/${drawing}`)).toMatchObject({ name: 'Untitled drawing', kind: 'Draft', paper: 'Blank' });
-    expect((await post('/api/notebook/pages', { kind: 'Sketch', paper: 'Hex' })).body.errors).toMatchObject({ kind: expect.any(String), paper: expect.any(String) });
+    expect(await get(`/api/notebook/pages/${id}`)).toMatchObject({ title: '', name: 'Untitled page', paper: 'Lined', body: '', sketches: 0,
+      blocks: [{ type: 'text', text: '' }] });
+    expect((await post('/api/notebook/pages', { paper: 'Hex' })).body.errors).toMatchObject({ paper: expect.any(String) });
   });
   it('names a page by its first line until it has a title, with a preview of what follows', async () => {
     const id = (await post('/api/notebook/pages')).body.id;
@@ -108,20 +111,59 @@ describe('Notebook pages', () => {
     expect(nb.tabs.map((t: T) => t.pages.map(p => p.id))).toEqual([[x], [y]]);
     expect((await get('/api/notebook?q=50%25')).tabs.flatMap((t: T) => t.pages.map(p => p.id))).toEqual([y]);
   });
-  it('saves text, paper, strokes and title, and moves a page to another tab', async () => {
+  it('saves text, paper and title, and moves a page to another tab', async () => {
     const a = (await get()).tabs[0].id;
     const b = (await post('/api/notebook/tabs', { title: 'B', color: RED })).body.id;
-    const typed = (await post(`/api/notebook/tabs/${a}/pages`, { title: 'Book notes' })).body.id;
-    const draft = (await post(`/api/notebook/tabs/${a}/pages`, { kind: 'Draft', paper: 'Dotted' })).body.id;
-    await request(app).patch(`/api/notebook/pages/${typed}`).send({ body: 'First thoughts\nSecond line', paper: 'Grid' });
-    const strokes = [{ color: '#18201D', width: 3.5, points: [[10, 10, 0.5], [20, 30, 0.6]] }];
-    await request(app).patch(`/api/notebook/pages/${draft}`).send({ strokes, title: 'Sketch' });
-    expect(await get(`/api/notebook/pages/${typed}`)).toMatchObject({ title: 'Book notes', kind: 'Typed', paper: 'Grid', body: 'First thoughts\nSecond line' });
-    expect(await get(`/api/notebook/pages/${draft}`)).toMatchObject({ title: 'Sketch', kind: 'Draft', paper: 'Dotted', strokes });
-    expect((await request(app).patch(`/api/notebook/pages/${draft}`).send({ strokes: 'bad' })).body.errors.strokes).toBeDefined();
-    await request(app).patch(`/api/notebook/pages/${typed}`).send({ tabId: b });
-    expect((await get()).tabs.map((t: T) => t.pages.length)).toEqual([1, 1]);
+    const page = (await post(`/api/notebook/tabs/${a}/pages`, { title: 'Book notes' })).body.id;
+    await request(app).patch(`/api/notebook/pages/${page}`).send({ body: 'First thoughts\nSecond line', paper: 'Grid' });
+    expect(await get(`/api/notebook/pages/${page}`)).toMatchObject({ title: 'Book notes', paper: 'Grid', body: 'First thoughts\nSecond line',
+      blocks: [{ type: 'text', text: 'First thoughts\nSecond line' }] });
+    await request(app).patch(`/api/notebook/pages/${page}`).send({ tabId: b });
+    expect((await get()).tabs.map((t: T) => t.pages.length)).toEqual([0, 1]);
     expect(trail()).toContain('Page “Book notes” moved to tab “B”');
+  });
+});
+
+describe('Sketches between lines', () => {
+  const strokes = [{ color: '#18201D', width: 3.5, points: [[10, 10, 0.5], [20, 30, 0.6]] }];
+  const patch = (id: string, body: object) => request(app).patch(`/api/notebook/pages/${id}`).send(body);
+
+  it('keeps text and sketch boxes in order; the text names, previews and finds the page', async () => {
+    const id = (await post('/api/notebook/pages')).body.id;
+    const blocks = [
+      { type: 'text', text: 'Garden layout\nBeds along the south fence' },
+      { type: 'sketch', id: 's1', height: 520, strokes },
+      { type: 'text', text: 'Compost in the corner' }
+    ];
+    expect((await patch(id, { blocks })).status).toBe(200);
+    expect(await get(`/api/notebook/pages/${id}`)).toMatchObject({ blocks, body: 'Garden layout\nBeds along the south fence\nCompost in the corner', sketches: 1 });
+    expect((await get()).tabs[0].pages[0]).toMatchObject({ name: 'Garden layout', preview: 'Beds along the south fence Compost in the corner', sketches: 1 });
+    const hits = (await get('/api/search?q=compost')).groups.find((g: { type: string }) => g.type === 'notebook').hits;
+    expect(hits[0].title).toBe('Garden layout');
+  });
+  it('tidies blocks: joins neighbouring text, keeps a line to type on after the last drawing, and keeps heights in range', async () => {
+    const id = (await post('/api/notebook/pages')).body.id;
+    await patch(id, { blocks: [{ type: 'text', text: 'a' }, { type: 'text', text: 'b' }, { type: 'sketch', id: 'x', height: 5, strokes: [] },
+      { type: 'sketch', id: 'y', height: 99_999, strokes: [] }] });
+    expect((await get(`/api/notebook/pages/${id}`)).blocks).toEqual([
+      { type: 'text', text: 'a\nb' }, { type: 'sketch', id: 'x', height: 120, strokes: [] }, { type: 'sketch', id: 'y', height: 20000, strokes: [] }, { type: 'text', text: '' }]);
+  });
+  it('refuses blocks it can’t read, and a text-only save that would drop drawings', async () => {
+    const id = (await post('/api/notebook/pages')).body.id;
+    for (const blocks of ['x', [{ type: 'picture' }], [{ type: 'sketch', id: 'a b', height: 300, strokes: [] }], [{ type: 'sketch', id: 's', height: 300, strokes: 'bad' }],
+      [{ type: 'sketch', id: 's', height: 300, strokes: [] }, { type: 'sketch', id: 's', height: 300, strokes: [] }]]) {
+      expect((await patch(id, { blocks })).body.errors?.blocks).toBe('The page could not be read.');
+    }
+    await patch(id, { blocks: [{ type: 'sketch', id: 's1', height: 300, strokes }] });
+    expect((await patch(id, { body: 'only text' })).body.errors.body).toMatch(/has drawings/);
+    expect((await get(`/api/notebook/pages/${id}`)).sketches).toBe(1);
+  });
+  it('a page that is only a drawing is named by its title, or “Untitled page”', async () => {
+    const id = (await post('/api/notebook/pages')).body.id;
+    await patch(id, { blocks: [{ type: 'sketch', id: 's1', height: 300, strokes }] });
+    expect((await get()).tabs[0].pages[0]).toMatchObject({ name: 'Untitled page', preview: '', sketches: 1 });
+    await patch(id, { title: 'Floor plan' });
+    expect((await get()).tabs[0].pages[0].name).toBe('Floor plan');
   });
 });
 
@@ -169,8 +211,32 @@ describe('Recently deleted', () => {
 describe('Upgrading an existing notebook', () => {
   it('keeps existing titled pages and needs no default tab when tabs exist', async () => {
     const tab = (await post('/api/notebook/tabs', { title: 'Ideas', color: RED })).body.id;
-    await post(`/api/notebook/tabs/${tab}/pages`, { title: 'Book notes', kind: 'Typed', paper: 'Lined' });
+    await post(`/api/notebook/tabs/${tab}/pages`, { title: 'Book notes', paper: 'Lined' });
     const nb = await get();
     expect(nb.tabs.map((t: T) => [t.title, t.pages.map(p => p.name)])).toEqual([['Ideas', ['Book notes']]]);
+  });
+  it('turns typed pages into text and drawings into a sketch box, keeping titles, paper and strokes', () => {
+    // A database as it was before sketches moved into pages, with one typed page and one drawing.
+    const dir = mkdtempSync(join(tmpdir(), 'compass-'));
+    const file = join(dir, 'old.db');
+    const raw = new DatabaseSync(file);
+    MIGRATIONS.slice(0, -1).forEach(m => raw.exec(m));
+    raw.exec(`PRAGMA user_version = ${MIGRATIONS.length - 1}`);
+    const at = '2026-11-01T09:00:00.000Z', audit = `'${at}', 'User', '${at}', 'User'`;
+    const ink = JSON.stringify([{ color: '#A8261D', width: 2, points: [[5, 5, 0.5]] }]);
+    raw.exec(`INSERT INTO notebook_tab VALUES ('t1', 'Ideas', '#1E4D45', 1, ${audit});
+      INSERT INTO notebook_page (id, tab_id, title, kind, paper, body, strokes, sort_order, created_at, created_by, updated_at, updated_by)
+        VALUES ('p1', 't1', 'Book notes', 'Typed', 'Grid', 'Line one\nLine two', '[]', 1, ${audit}),
+               ('p2', 't1', 'Steering sketch', 'Draft', 'Dotted', '', '${ink}', 2, ${audit});`);
+    raw.close();
+    const upgraded = new Db(file);
+    try {
+      const page = (id: string) => getPage(upgraded, id);
+      expect(page('p1')).toMatchObject({ name: 'Book notes', paper: 'Grid', body: 'Line one\nLine two', sketches: 0, blocks: [{ type: 'text', text: 'Line one\nLine two' }] });
+      const drawing = page('p2');
+      expect(drawing).toMatchObject({ name: 'Steering sketch', paper: 'Dotted', sketches: 1 });
+      expect(drawing.blocks).toEqual([{ type: 'sketch', id: expect.stringMatching(/^[0-9a-f]{16}$/), height: 1414, strokes: JSON.parse(ink) }, { type: 'text', text: '' }]);
+      expect(upgraded.all<{ kind: string }>('SELECT DISTINCT kind FROM notebook_page')).toEqual([{ kind: 'Typed' }]);
+    } finally { upgraded.close(); rmSync(dir, { recursive: true, force: true }); }
   });
 });
