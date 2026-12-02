@@ -4,6 +4,7 @@ import type { Db, Row } from '../db.ts';
 import { ValidationError } from '../http.ts';
 import { shortDate, weekStartOf } from '../../shared/dates.ts';
 import { plannerUser } from '../context.ts';
+import { pageName } from './notebook.ts';
 
 export interface SearchHit { title: string; snippet: string | null; when: string | null; href: string }
 export interface SearchGroup { type: string; label: string; hits: SearchHit[] }
@@ -48,9 +49,9 @@ export function search(db: Db, raw: unknown): { q: string; total: number; groups
     title: snippet(r.note_text as string, q, 90)!, snippet: snippet(firstMatch(q, r.reason as string, r.owner as string), q),
     when: shortDate(r.note_date as string), href: `#today?date=${r.note_date}`
   })).map(h => ({ ...h, snippet: h.snippet === h.title ? null : h.snippet })));
-  add('notebook', 'Notebook pages', db.all<Row>(`SELECT p.id, p.tab_id, p.title, p.body, t.title AS tab FROM notebook_page p JOIN notebook_tab t ON t.id = p.tab_id
-      WHERE ${L(['p.title', 'p.body'])} ORDER BY p.updated_at DESC LIMIT ${PER_TYPE}`, ...args(2)).map(r => ({
-    title: (r.title as string) || 'Untitled page', snippet: snippet(r.body as string, q), when: `Tab: ${r.tab}`,
+  add('notebook', 'Notebook pages', db.all<Row>(`SELECT p.id, p.tab_id, p.title, p.kind, p.body, t.title AS tab FROM notebook_page p JOIN notebook_tab t ON t.id = p.tab_id
+      WHERE p.deleted_at IS NULL AND ${L(['p.title', 'p.body'])} ORDER BY p.updated_at DESC LIMIT ${PER_TYPE}`, ...args(2)).map(r => ({
+    title: pageName(r), snippet: snippet(r.body as string, q), when: `Tab: ${r.tab}`,
     href: `#notebook?tab=${enc(r.tab_id as string)}&page=${enc(r.id as string)}`
   })));
   add('quote', 'Daily quotes', db.all<Row>(`SELECT year, month_day, text, author FROM daily_quote

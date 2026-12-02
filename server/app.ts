@@ -170,15 +170,20 @@ export function createApp(db: Db, provider: MentorProvider, opts: { fetcher?: Fe
   r.post('/quotes', handle(req => ({ id: quotes.saveForDay(db, req.body) })));
   r.put('/quotes/:id', handle(req => ({ id: quotes.updateQuote(db, p(req.params.id), req.body) })));
   r.delete('/quotes/:id', handle(req => quotes.deleteQuote(db, p(req.params.id))));
-  r.get('/notebook', handle(() => ({ tabs: nb.listNotebook(db), colors: nb.TAB_COLORS })));
+  r.get('/notebook', handle(req => ({ ...nb.listNotebook(db, req.query.q), colors: nb.TAB_COLORS })));
   r.post('/notebook/tabs', handle(req => ({ id: nb.saveTab(db, req.body) })));
   r.put('/notebook/tabs/:id', handle(req => ({ id: nb.saveTab(db, req.body, p(req.params.id)) })));
   r.post('/notebook/tabs/:id/move', handle(req => nb.moveTab(db, p(req.params.id), Number(req.body?.dir))));
-  r.delete('/notebook/tabs/:id', handle(req => nb.deleteTab(db, p(req.params.id))));
-  r.post('/notebook/tabs/:id/pages', handle(req => ({ id: nb.createPage(db, p(req.params.id), req.body) })));
+  r.delete('/notebook/tabs/:id', handle(req => nb.deleteTab(db, p(req.params.id), req.query.moveTo)));
+  r.post('/notebook/pages', handle(req => ({ id: nb.createPage(db, null, req.body ?? {}) })));
+  r.post('/notebook/tabs/:id/pages', handle(req => ({ id: nb.createPage(db, p(req.params.id), req.body ?? {}) })));
   r.get('/notebook/pages/:id', handle(req => nb.getPage(db, p(req.params.id))));
   r.patch('/notebook/pages/:id', handle(req => nb.updatePage(db, p(req.params.id), req.body)));
   r.delete('/notebook/pages/:id', handle(req => nb.deletePage(db, p(req.params.id))));
+  // Recently deleted: restore within 30 days, or delete for good.
+  r.get('/notebook/deleted', handle(() => nb.listDeleted(db)));
+  r.post('/notebook/deleted/:id/restore', handle(req => nb.restorePage(db, p(req.params.id))));
+  r.delete('/notebook/deleted/:id', handle(req => nb.erasePage(db, p(req.params.id))));
 
   // Compliance
   r.get('/audit', handle(req => listAudit(db, req.query as Record<string, unknown>)));

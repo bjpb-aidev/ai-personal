@@ -2,6 +2,7 @@
 // D-035 is open; until it is decided, a record past 7 years is kept while younger records still reference it, and is deleted
 // in the first run after its last child is gone. This never leaves an orphaned reference. Runs are safe to repeat.
 import type { Db, Row } from './db.ts';
+import { purgeDeleted } from './services/notebook.ts';
 
 /**
  * Never deleted: the single planner user, which owns everything and isn't a dated record; and daily quotes, which exist to
@@ -50,6 +51,7 @@ export function runRetention(db: Db, now = db.now()) {
 export function scheduleRetention(db: Db) {
   const run = () => {
     try {
+      purgeDeleted(db); // Notebook pages 30 days in Recently deleted
       const { counts } = runRetention(db);
       const total = Object.values(counts).reduce((a, b) => a + b, 0);
       if (total) console.log(`[retention] deleted ${total} records older than 7 years`);

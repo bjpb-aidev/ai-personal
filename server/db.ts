@@ -246,6 +246,13 @@ export const MIGRATIONS: string[] = [
   // ---- Month view (owner request, 27 Oct 2026): a short focus statement for the month, like the weekly focus ----
   `
   ALTER TABLE monthly_overview ADD COLUMN monthly_focus TEXT;
+  `,
+  // ---- Simpler notebook (owner request, 2 Dec 2026): deleted pages wait 30 days in Recently deleted before they go ----
+  `
+  -- deleted_at set = in Recently deleted. deleted_from keeps the tab's name when the tab itself was deleted.
+  -- An empty title means the page is named by its first line.
+  ALTER TABLE notebook_page ADD COLUMN deleted_at TEXT;
+  ALTER TABLE notebook_page ADD COLUMN deleted_from TEXT;
   `
 ];
 
