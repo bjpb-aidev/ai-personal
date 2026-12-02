@@ -7,3 +7,6 @@ data/
 .env.local
 build/
 release/
+
+# Installer build output
+build-installer.log
