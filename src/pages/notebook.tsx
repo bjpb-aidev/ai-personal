@@ -138,6 +138,8 @@ function ImageBox({ src, alt, width, active, onActivate, onWidth, onRemove }: {
 
 /** Text typed on the blank page before its page existed, handed to the new page's editor so no keystroke is lost. */
 const carried: { id: string | null; body: string } = { id: null, body: '' };
+/** The page open in the editor, so the list can save its last keystrokes before deleting it. */
+const openEditor: { id: string | null; save: () => Promise<void> } = { id: null, save: async () => {} };
 
 export function NotebookPage() {
   const { route, setParams } = useRouter();
@@ -174,6 +176,22 @@ export function NotebookPage() {
     } catch { toast('Couldn’t create the page.', 'error'); return null; } finally { setCreating(false); }
   }
 
+  /** Delete from the page list: the page goes to Recently deleted, with Undo in the toast. */
+  async function deleteFromList(p: Tab['pages'][number]) {
+    try {
+      if (openEditor.id === p.id) await openEditor.save().catch(() => {}); // keep what was just typed
+      await api.del(`/notebook/pages/${p.id}`);
+      if (page?.id === p.id) setParams({ tab: tab.id, page: null });
+      // Refresh the list first so the editor moves off the page, then forget it (removing it while open would re-fetch it).
+      await Promise.all([qc.invalidateQueries({ queryKey: ['notebook', 'list'] }), qc.invalidateQueries({ queryKey: ['notebook', 'deleted'] })]);
+      qc.removeQueries({ queryKey: ['notebook', 'page', p.id] });
+      toast(`“${p.name}” moved to Recently deleted.`, 'success', { label: 'Undo', run: async () => {
+        try { await api.post(`/notebook/deleted/${p.id}/restore`); await qc.invalidateQueries({ queryKey: ['notebook'] }); setParams({ tab: tab.id, page: p.id }); }
+        catch { toast('Couldn’t restore the page. Find it in Recently deleted.', 'error'); }
+      } });
+    } catch { toast('Couldn’t delete the page.', 'error'); }
+  }
+
   return <>
     {head}
     <div className="notebook">
@@ -206,11 +224,13 @@ export function NotebookPage() {
               onKeyDown={e => { if (e.key === 'Escape') setFilter(''); }} />
           </div>
           {q && <p className="meta" role="status">{total ? `${total === 1 ? '1 page contains' : `${total} pages contain`} “${q}”${tab.pages.length < total ? ', some under other tabs' : ''}.` : `No pages contain “${q}”.`}</p>}
-          {tab.pages.length ? <ul className="nb-list">{tab.pages.map(p => <li key={p.id}>
-            <button type="button" aria-current={p.id === page?.id ? 'page' : undefined} onClick={() => setParams({ tab: tab.id, page: p.id })}>
+          {tab.pages.length ? <ul className="nb-list">{tab.pages.map(p => <li key={p.id} className="nb-item">
+            <button type="button" aria-current={p.id === page?.id ? 'page' : undefined} onClick={() => setParams({ tab: tab.id, page: p.id })}
+              onKeyDown={e => { if (e.key === 'Delete') { e.preventDefault(); deleteFromList(p); } }}>
               <Ic name={p.images ? 'layers' : p.sketches ? 'edit' : 'list'} size="sm" />
               <span className="grow"><span className="nb-row1"><span className="nb-title">{p.name}</span><time className="nb-when" dateTime={p.updatedAt}>{when(p.updatedAt)}</time></span>
-                {(p.preview || extras(p)) && <span className="nb-preview">{p.preview || extras(p)}</span>}</span></button></li>)}</ul>
+                {(p.preview || extras(p)) && <span className="nb-preview">{p.preview || extras(p)}</span>}</span></button>
+            <button type="button" className="icon-btn nb-del" onClick={() => deleteFromList(p)} aria-label={`Delete page ${p.name}`} title="Delete page"><Ic name="trash" size="sm" /></button></li>)}</ul>
             : !q && <p className="meta">No pages in this tab yet.</p>}
           <button type="button" className="btn btn-ghost sm nb-bin" onClick={() => setShowDeleted(true)}>
             <Ic name="refresh" size="sm" /> Recently deleted{deletedCount ? ` (${deletedCount})` : ''}</button>
@@ -297,6 +317,14 @@ function PageEditorInner({ page, tabs, focus, onFocused }: { page: PageFull; tab
     if (pending.current !== null) { const b = pending.current; pending.current = null; patch({ blocks: toSave(b) }).catch(() => {}); }
   }, [patch]);
   useEffect(() => () => flush(), [flush]); // save on leaving the page
+  useEffect(() => {
+    openEditor.id = page.id;
+    openEditor.save = async () => {
+      window.clearTimeout(timer.current);
+      if (pending.current !== null) { const b = pending.current; pending.current = null; await patch({ blocks: toSave(b) }); }
+    };
+    return () => { if (openEditor.id === page.id) { openEditor.id = null; openEditor.save = async () => {}; } };
+  }, [page.id, patch]);
   useEffect(() => {
     if (carried.id === page.id) { carried.id = null; carried.body = ''; if (pending.current !== null) flush(); }
     if (focus) {

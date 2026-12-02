@@ -539,11 +539,18 @@ fieldset.field { border: 0; padding: 0; margin: 0; }
 .nb-list button:hover { background: var(--surface-hover); }
 .nb-list button[aria-current="page"] { background: color-mix(in srgb, var(--tab) 14%, var(--color-surface)); border-left-color: var(--tab); }
 .nb-list button:focus-visible { outline: 2px solid var(--color-primary); outline-offset: 1px; }
-.nb-list .grow { display: flex; flex-direction: column; min-width: 0; }
+.nb-list .grow { flex: 1 1 auto; display: flex; flex-direction: column; min-width: 0; }
 .nb-title { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
 .nb-row1 { display: flex; align-items: baseline; gap: 8px; min-width: 0; }
 .nb-row1 .nb-title { flex: 1 1 auto; }
 .nb-when { flex: none; font-size: var(--text-micro); color: var(--color-text-muted); }
+/* Each page row shows a Delete button in place of its time while hovered or focused. */
+.nb-item { position: relative; }
+.nb-list .nb-del { position: absolute; top: 5px; right: 4px; width: 30px; height: 30px; padding: 0; display: inline-flex; align-items: center; justify-content: center; border-radius: var(--radius-control); opacity: 0; pointer-events: none; color: var(--color-text-muted); background: transparent; cursor: pointer; }
+.nb-list .nb-item:hover .nb-del, .nb-list .nb-item:focus-within .nb-del { opacity: 1; pointer-events: auto; }
+.nb-item:hover .nb-when, .nb-item:focus-within .nb-when { visibility: hidden; }
+.nb-list .nb-del:hover, .nb-list .nb-del:focus-visible { color: var(--color-danger); background: var(--surface-hover); }
+@media (hover: none) { .nb-list .nb-del { opacity: 1; pointer-events: auto; } .nb-item .nb-when { visibility: hidden; } }
 .nb-preview { font-size: var(--text-small); color: var(--color-text-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .nb-new { display: flex; flex-wrap: wrap; gap: 6px; }
 .nb-new .btn { flex: 1 1 auto; }
